@@ -87,6 +87,7 @@ public class ApplicationLoader extends Application {
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.install(base);
     }
 
     public static ILocationServiceProvider getLocationServiceProvider() {
@@ -199,13 +200,16 @@ public class ApplicationLoader extends Application {
             return;
         }
         applicationInited = true;
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("postInit.start");
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("postInit.native");
 
         try {
             LocaleController.getInstance(); //TODO improve
         } catch (Exception e) {
             e.printStackTrace();
         }
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("postInit.locale");
 
         try {
             connectivityManager = (ConnectivityManager) ApplicationLoader.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -255,6 +259,7 @@ public class ApplicationLoader extends Application {
 
         SharedConfig.loadConfig();
         SharedPrefsHelper.init(applicationContext);
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("postInit.config");
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             UserConfig.getInstance(a).loadConfig();
             if (!UserConfig.getInstance(a).isClientActivated()) continue;
@@ -285,11 +290,16 @@ public class ApplicationLoader extends Application {
             DownloadController.getInstance(a);
         }
         BillingController.getInstance().startConnection();
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("postInit.end");
         // HTML widgets: the isolated engine's process up front, after the app's own start, so that a widget's first
         // frame does not wait for it.
         AndroidUtilities.runOnUIThread(() -> Utilities.globalQueue.postRunnable(() -> {
-            org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext);
-            org.telegram.ui.Dictation.DictationLid.ensureOnStartup(applicationContext);
+            try {
+                org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext);
+                org.telegram.ui.Dictation.DictationLid.ensureOnStartup(applicationContext);
+            } catch (Throwable t) {
+                tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.recordHandled("prewarmEngine", t);
+            }
         }), 3000);
     }
 
@@ -313,11 +323,29 @@ public class ApplicationLoader extends Application {
             return;
         }
 
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.setAppContext(this);
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("onCreate.start");
+
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
-        tw.nekomimi.nekogram.quizgram.QuizGramConfig.applyApiCredentials(this);
-        AnalyticsHelper.start(this);
-        CronetHelper.init(this);
+        try {
+            tw.nekomimi.nekogram.quizgram.QuizGramConfig.applyApiCredentials(this);
+        } catch (Throwable t) {
+            tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.recordHandled("applyApiCredentials", t);
+        }
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("applyApiCredentials.done");
+        try {
+            AnalyticsHelper.start(this);
+        } catch (Throwable t) {
+            tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.recordHandled("AnalyticsHelper.start", t);
+        }
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("AnalyticsHelper.done");
+        try {
+            CronetHelper.init(this);
+        } catch (Throwable t) {
+            tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.recordHandled("CronetHelper.init", t);
+        }
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("CronetHelper.done");
 
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d(helloWorld);
@@ -350,12 +378,14 @@ public class ApplicationLoader extends Application {
         }
 
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("initNativeLibs.done");
 
         try {
             ConnectionsManager.native_setJava(false);
         } catch (UnsatisfiedLinkError error) {
             throw new RuntimeException("can't load native libraries " +  Build.CPU_ABI + " lookup folder " + NativeLoader.getAbiFolder());
         }
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("native_setJava.done");
         new ForegroundDetector(this) {
             @Override
             public void onActivityStarted(Activity activity) {
@@ -389,8 +419,17 @@ public class ApplicationLoader extends Application {
         AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);
         countDownLatch.countDown();
 
-        LauncherIconController.tryFixLauncherIconIfNeeded();
-        ProxyRotationController.init();
+        try {
+            LauncherIconController.tryFixLauncherIconIfNeeded();
+        } catch (Throwable t) {
+            tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.recordHandled("LauncherIconController", t);
+        }
+        try {
+            ProxyRotationController.init();
+        } catch (Throwable t) {
+            tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.recordHandled("ProxyRotationController", t);
+        }
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("onCreate.done");
 
         //if (BuildConfig.DEBUG_PRIVATE_VERSION) {
         //    Choreographer60FpsContent.getInstance().addFrameCallback(debugEverySecondChecks, 1);

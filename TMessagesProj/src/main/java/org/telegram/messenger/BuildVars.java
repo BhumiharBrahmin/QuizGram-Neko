@@ -50,18 +50,20 @@ public class BuildVars {
         APP_ID = Extra.APP_ID;
         APP_HASH = Extra.APP_HASH;
         PLAYSTORE_APP_URL = "https://github.com/BhumiharBrahmin/QuizGram-Neko";
-        tw.nekomimi.nekogram.quizgram.QuizGramConfig.applyApiCredentials(ApplicationLoader.applicationContext);
         if (ApplicationLoader.applicationContext != null) {
-            SharedPreferences sharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("systemConfig", Context.MODE_PRIVATE);
-            LOGS_ENABLED = DEBUG_VERSION || sharedPreferences.getBoolean("logsEnabled", DEBUG_VERSION);
-            if (LOGS_ENABLED) {
-                final Thread.UncaughtExceptionHandler pastHandler = Thread.getDefaultUncaughtExceptionHandler();
-                Thread.setDefaultUncaughtExceptionHandler((thread, exception) -> {
-                    FileLog.fatal(exception, false);
-                    if (pastHandler != null) {
-                        pastHandler.uncaughtException(thread, exception);
-                    }
-                });
+            try {
+                SharedPreferences sharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("systemConfig", Context.MODE_PRIVATE);
+                LOGS_ENABLED = DEBUG_VERSION || sharedPreferences.getBoolean("logsEnabled", DEBUG_VERSION);
+                if (LOGS_ENABLED) {
+                    final Thread.UncaughtExceptionHandler pastHandler = Thread.getDefaultUncaughtExceptionHandler();
+                    Thread.setDefaultUncaughtExceptionHandler((thread, exception) -> {
+                        FileLog.fatal(exception, false);
+                        if (pastHandler != null) {
+                            pastHandler.uncaughtException(thread, exception);
+                        }
+                    });
+                }
+            } catch (Throwable ignore) {
             }
         }
     }

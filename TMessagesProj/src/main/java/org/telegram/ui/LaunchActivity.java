@@ -424,7 +424,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
 
         instance = this;
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("LaunchActivity.onCreate.start");
         ApplicationLoader.postInitApplication();
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("postInitApplication.done");
         AndroidUtilities.checkDisplaySize(this, getResources().getConfiguration());
         currentAccount = UserConfig.selectedAccount;
         if (BuildVars.DEBUG_VERSION || BuildVars.DEBUG_PRIVATE_VERSION) {
@@ -478,6 +480,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         frameLayout.setClipToPadding(false);
         frameLayout.setClipChildren(false);
         setContentView(frameLayout);
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("setContentView.done");
         rootAnimatedInsetsListener = new WindowAnimatedInsetsProvider(frameLayout);
         PipCoordinator.getInstance().onActivityCreate(this, createActivityVisibilityController(false));
 
@@ -705,19 +708,31 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         ApplicationLoader.startAppCenter(this);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            FingerprintController.checkKeyReady();
+            try {
+                FingerprintController.checkKeyReady();
+            } catch (Throwable t) {
+                tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.recordHandled("FingerprintController.checkKeyReady", t);
+            }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-            if (am.isBackgroundRestricted() && System.currentTimeMillis() - SharedConfig.BackgroundActivityPrefs.getLastCheckedBackgroundActivity() >= 86400000L && SharedConfig.BackgroundActivityPrefs.getDismissedCount() < 3) {
-                AlertsCreator.createBackgroundActivityDialog(this).show();
-                SharedConfig.BackgroundActivityPrefs.setLastCheckedBackgroundActivity(System.currentTimeMillis());
+            try {
+                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null && am.isBackgroundRestricted() && System.currentTimeMillis() - SharedConfig.BackgroundActivityPrefs.getLastCheckedBackgroundActivity() >= 86400000L && SharedConfig.BackgroundActivityPrefs.getDismissedCount() < 3) {
+                    AlertsCreator.createBackgroundActivityDialog(this).show();
+                    SharedConfig.BackgroundActivityPrefs.setLastCheckedBackgroundActivity(System.currentTimeMillis());
+                }
+            } catch (Throwable t) {
+                tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.recordHandled("BackgroundActivityDialog", t);
             }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            MonetHelper.registerReceiver(this);
+            try {
+                MonetHelper.registerReceiver(this);
+            } catch (Throwable t) {
+                tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.recordHandled("MonetHelper.registerReceiver", t);
+            }
             getWindow().getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                         @Override
                         public void onViewAttachedToWindow(View v) {
@@ -730,6 +745,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         }
                     });
         }
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("LaunchActivity.onCreate.end");
 
         Bulletin.addDelegate(frameLayout, new Bulletin.Delegate() {
             @Override
@@ -2929,9 +2945,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             NotificationCenter.getInstance(intentAccount[0]).postNotificationName(NotificationCenter.closeChats);
                                             push_user_id = userId;
                                             String mimeType = cursor.getString(cursor.getColumnIndex(ContactsContract.Data.MIMETYPE));
-                                            if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.tw.nekomimi.nekogram.android.call")) {
+                                            if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.app.quizgram.neko.android.call")) {
                                                 audioCallUser = true;
-                                            } else if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.tw.nekomimi.nekogram.android.call.video")) {
+                                            } else if (TextUtils.equals(mimeType, "vnd.android.cursor.item/vnd.app.quizgram.neko.android.call.video")) {
                                                 videoCallUser = true;
                                             }
                                         }
@@ -7227,6 +7243,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         super.onResume();
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("LaunchActivity.onResume");
+        try {
+            View decor = getWindow() != null ? getWindow().getDecorView() : null;
+            if (decor != null) {
+                decor.post(() -> tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.markReady(this));
+            }
+        } catch (Throwable ignored) {
+        }
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.showPendingReportIfAny(this);
         WidgetMedia.onAppPaused(false);
         isResumed = true;
         PipCoordinator.getInstance().onActivityResume(this);

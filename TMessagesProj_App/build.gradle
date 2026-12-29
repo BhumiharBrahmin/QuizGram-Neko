@@ -119,4 +119,12 @@ android {
         includeInApk false
         includeInBundle false
     }
+
+    sourceSets {
+        main {
+            if (!hasGoogleServices) {
+                manifest.srcFile 'src/noGms/AndroidManifest.xml'
+            }
+        }
+    }
 }

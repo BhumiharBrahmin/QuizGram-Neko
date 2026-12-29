@@ -257,6 +257,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                     eglThread = new EGLThread(surface);
                     eglThread.setSurfaceTextureSize(width, height);
                     eglThread.postRunnable(()->{
+                        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("IntroActivity.egl.draw0.start");
                         float time = (System.currentTimeMillis() - currentDate) / 1000.0f;
                         Intro.setPage(currentViewPagerPage);
                         Intro.setDate(time);
@@ -266,6 +267,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                                 eglThread.egl10.eglSwapBuffers(eglThread.eglDisplay, eglThread.eglSurface);
                             } catch (Exception ignored) {} // If display or surface already destroyed
                         }
+                        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("IntroActivity.egl.draw0.done");
                     });
                     eglThread.postRunnable(eglThread.drawRunnable);
                 }
@@ -435,6 +437,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         justCreated = true;
 
         updateColors(false);
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("IntroActivity.createView.done");
 
         return fragmentView;
     }
