@@ -4,12 +4,19 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.util.Log;
 import android.view.View;
 import android.widget.ScrollView;
@@ -22,13 +29,16 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -37,24 +47,28 @@ import java.util.concurrent.atomic.AtomicLong;
  * Zero SharedPreferences access and zero runtime overhead after the first frame is drawn:
  * - Writes timestamped cold-start breadcrumbs to filesDir/quizgram_boot.log.
  * - Captures uncaught exceptions to quizgram_last_crash.txt.
- * - Runs a 20-second cold-start main-thread watchdog that dumps the main thread stack
- *   to quizgram_last_anr.txt if the UI thread stalls for 5+ seconds, then exits.
- * - Mirrors reports to getExternalFilesDir(null)/quizgram_diagnostics.txt so they can
- *   be read from a file manager without ADB/PC if the UI cannot open.
- * - Shows a copyable system AlertDialog on the next launch when a crash/ANR/incomplete boot exists.
+ * - Runs a 20-second cold-start main-thread watchdog that dumps main + active thread stacks
+ *   to quizgram_last_anr.txt if the UI thread stalls for 5+ seconds, exports QuizGram_Log.txt
+ *   to public Downloads (MediaStore.Downloads on Android 10+), and opens QuizGramDiagActivity
+ *   in the isolated :diag process so the exact reason is visible without PC/ADB or Android/data.
  */
 public final class QuizGramCrashGuard {
 
     private static final String TAG = "QuizGramCrashGuard";
+    private static final String DIAG_PROCESS_SUFFIX = ":diag";
+
     private static final String FILE_BOOT_LOG = "quizgram_boot.log";
     private static final String FILE_PREV_BOOT_LOG = "quizgram_prev_boot.log";
     private static final String FILE_BOOT_MARKER = "quizgram_boot_in_progress";
+    private static final String FILE_OPEN_DIAG_FLAG = "quizgram_open_diag_flag";
+    private static final String FILE_SKIP_DIAG_ONCE = "quizgram_skip_diag_once";
     private static final String FILE_LAST_CRASH = "quizgram_last_crash.txt";
     private static final String FILE_LAST_ANR = "quizgram_last_anr.txt";
     private static final String FILE_LAST_HANDLED = "quizgram_last_handled.txt";
     private static final String FILE_EXTERNAL_DIAG = "quizgram_diagnostics.txt";
+    private static final String PUBLIC_DOWNLOAD_NAME = "QuizGram_Log.txt";
 
-    private static final int MAX_REPORT_CHARS = 12000;
+    private static final int MAX_REPORT_CHARS = 16000;
     private static final long WATCHDOG_TICK_MS = 1000L;
     private static final long WATCHDOG_STALL_MS = 5000L;
     private static final long WATCHDOG_MAX_DURATION_MS = 20000L;
@@ -67,16 +81,46 @@ public final class QuizGramCrashGuard {
     private static final AtomicLong lastHeartbeatElapsedMs = new AtomicLong(0L);
     private static final StringBuilder bootBuffer = new StringBuilder(1024);
 
+    private static volatile String cachedProcessName;
     private static volatile Context appContext;
     private static volatile File filesDir;
     private static volatile String lastStage = "none";
+    private static volatile boolean redirectPendingOnLaunch = false;
     private static volatile Thread.UncaughtExceptionHandler previousHandler;
 
     private QuizGramCrashGuard() {
     }
 
+    public static boolean isDiagProcess() {
+        String name = cachedProcessName;
+        if (name == null) {
+            InputStream input = null;
+            try {
+                input = new FileInputStream("/proc/self/cmdline");
+                byte[] buffer = new byte[256];
+                int length = input.read(buffer);
+                int end = 0;
+                while (end < Math.max(0, length) && buffer[end] != 0) {
+                    end++;
+                }
+                name = new String(buffer, 0, end, StandardCharsets.UTF_8);
+            } catch (Throwable ignored) {
+                name = "";
+            } finally {
+                if (input != null) {
+                    try {
+                        input.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            cachedProcessName = name;
+        }
+        return name.endsWith(DIAG_PROCESS_SUFFIX);
+    }
+
     public static void install(Context context) {
-        if (context == null || WidgetEngineService.isEngineProcess()) {
+        if (context == null || WidgetEngineService.isEngineProcess() || isDiagProcess()) {
             return;
         }
         if (!installed.compareAndSet(false, true)) {
@@ -88,7 +132,21 @@ public final class QuizGramCrashGuard {
             bootStartElapsedMs.set(SystemClock.elapsedRealtime());
             lastHeartbeatElapsedMs.set(bootStartElapsedMs.get());
 
-            rotatePreviousBootLog();
+            File skipFile = new File(filesDir, FILE_SKIP_DIAG_ONCE);
+            boolean skipOnce = false;
+            if (skipFile.exists()) {
+                skipOnce = true;
+                //noinspection ResultOfMethodCallIgnored
+                skipFile.delete();
+            }
+
+            boolean previousFailed = rotatePreviousBootAndCheckFailure(filesDir);
+            if (previousFailed && !skipOnce) {
+                redirectPendingOnLaunch = true;
+                // Do not overwrite previous boot logs or start watchdog if we're redirecting to :diag.
+                return;
+            }
+
             writeTextFile(new File(filesDir, FILE_BOOT_MARKER), timestampNow() + "\n");
             synchronized (bootBuffer) {
                 bootBuffer.setLength(0);
@@ -113,8 +171,28 @@ public final class QuizGramCrashGuard {
         }
     }
 
+    public static boolean shouldRedirectToDiag() {
+        return redirectPendingOnLaunch;
+    }
+
+    public static boolean openDiagActivityNow(Activity activity) {
+        if (activity == null) {
+            return false;
+        }
+        redirectPendingOnLaunch = false;
+        try {
+            Intent intent = new Intent(activity, QuizGramDiagActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            activity.startActivity(intent);
+            return true;
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to open QuizGramDiagActivity", t);
+            return false;
+        }
+    }
+
     public static void setAppContext(Context context) {
-        if (context == null || WidgetEngineService.isEngineProcess()) {
+        if (context == null || WidgetEngineService.isEngineProcess() || isDiagProcess()) {
             return;
         }
         appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
@@ -127,7 +205,7 @@ public final class QuizGramCrashGuard {
     }
 
     public static void mark(String stage) {
-        if (!installed.get() || stage == null) {
+        if (!installed.get() || redirectPendingOnLaunch || stage == null) {
             return;
         }
         lastStage = stage;
@@ -143,7 +221,7 @@ public final class QuizGramCrashGuard {
         try {
             File dir = filesDir;
             if (dir != null) {
-                writeTextFile(new File(dir, FILE_BOOT_LOG), deviceHeader() + "\n--- Boot Stages ---\n" + full);
+                writeTextFile(new File(dir, FILE_BOOT_LOG), deviceHeader(appContext) + "\n--- Boot Stages ---\n" + full);
             }
         } catch (Throwable ignored) {
         }
@@ -154,7 +232,7 @@ public final class QuizGramCrashGuard {
             return;
         }
         try {
-            String report = deviceHeader()
+            String report = deviceHeader(appContext)
                     + "\n--- Handled Error at " + where + " (lastStage=" + lastStage + ") ---\n"
                     + stackTraceOf(throwable)
                     + "\n--- Boot Stages ---\n" + getBootStages();
@@ -169,7 +247,7 @@ public final class QuizGramCrashGuard {
     }
 
     public static void markReady(Context context) {
-        if (!installed.get()) {
+        if (!installed.get() || redirectPendingOnLaunch) {
             return;
         }
         if (context != null) {
@@ -180,11 +258,8 @@ public final class QuizGramCrashGuard {
             try {
                 File dir = filesDir;
                 if (dir != null) {
-                    File marker = new File(dir, FILE_BOOT_MARKER);
-                    if (marker.exists()) {
-                        //noinspection ResultOfMethodCallIgnored
-                        marker.delete();
-                    }
+                    deleteIfExists(new File(dir, FILE_BOOT_MARKER));
+                    deleteIfExists(new File(dir, FILE_OPEN_DIAG_FLAG));
                 }
             } catch (Throwable ignored) {
             }
@@ -192,7 +267,7 @@ public final class QuizGramCrashGuard {
     }
 
     public static void showPendingReportIfAny(Activity activity) {
-        if (!installed.get() || activity == null) {
+        if (!installed.get() || redirectPendingOnLaunch || activity == null) {
             return;
         }
         if (!dialogCheckedThisBoot.compareAndSet(false, true)) {
@@ -208,7 +283,7 @@ public final class QuizGramCrashGuard {
                     if (activity.isFinishing() || activity.isDestroyed()) {
                         return;
                     }
-                    String report = collectPendingReport();
+                    String report = collectPendingReport(activity.getFilesDir(), false);
                     if (report == null || report.isEmpty()) {
                         return;
                     }
@@ -222,21 +297,138 @@ public final class QuizGramCrashGuard {
         }
     }
 
-    private static void rotatePreviousBootLog() {
-        File dir = filesDir;
+    public static String readFullReportForUi(Context context) {
+        if (context == null) {
+            return "No context.";
+        }
+        File dir = context.getFilesDir();
+        String report = collectPendingReport(dir, true);
+        if (report == null || report.isEmpty()) {
+            return deviceHeader(context) + "\n\nNo crash/freeze report recorded yet.";
+        }
+        return report;
+    }
+
+    public static void clearReports(Context context) {
+        File dir = context != null ? context.getFilesDir() : filesDir;
         if (dir == null) {
             return;
         }
+        String[] names = {
+                FILE_LAST_CRASH,
+                FILE_LAST_ANR,
+                FILE_LAST_HANDLED,
+                FILE_PREV_BOOT_LOG,
+                FILE_BOOT_MARKER,
+                FILE_OPEN_DIAG_FLAG
+        };
+        for (String name : names) {
+            deleteIfExists(new File(dir, name));
+        }
+    }
+
+    public static void setSkipDiagOnce(Context context) {
+        if (context == null) {
+            return;
+        }
+        writeTextFile(new File(context.getFilesDir(), FILE_SKIP_DIAG_ONCE), "1\n");
+    }
+
+    public static String saveToPublicDownloads(Context context, String content) {
+        if (context == null || content == null || content.isEmpty()) {
+            return "Nothing to save.";
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                ContentResolver resolver = context.getContentResolver();
+                Uri existing = findExistingDownload(resolver, PUBLIC_DOWNLOAD_NAME);
+                Uri target = existing;
+                if (target == null) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, PUBLIC_DOWNLOAD_NAME);
+                    values.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    target = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                }
+                if (target != null) {
+                    OutputStream os = null;
+                    try {
+                        os = resolver.openOutputStream(target, "wt");
+                        if (os != null) {
+                            os.write(content.getBytes(StandardCharsets.UTF_8));
+                            os.flush();
+                            return "Saved to Downloads/" + PUBLIC_DOWNLOAD_NAME;
+                        }
+                    } finally {
+                        if (os != null) {
+                            try {
+                                os.close();
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                Log.e(TAG, "MediaStore download save failed", t);
+            }
+        }
+        try {
+            File ext = context.getExternalFilesDir(null);
+            if (ext != null) {
+                File out = new File(ext, FILE_EXTERNAL_DIAG);
+                writeTextFile(out, content);
+                return "Saved to " + out.getAbsolutePath();
+            }
+        } catch (Throwable ignored) {
+        }
+        return "Save failed; please use Copy button.";
+    }
+
+    private static Uri findExistingDownload(ContentResolver resolver, String displayName) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return null;
+        }
+        Cursor cursor = null;
+        try {
+            cursor = resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    new String[]{MediaStore.Downloads._ID},
+                    MediaStore.Downloads.DISPLAY_NAME + "=?",
+                    new String[]{displayName},
+                    null
+            );
+            if (cursor != null && cursor.moveToFirst()) {
+                long id = cursor.getLong(0);
+                return Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (cursor != null) {
+                try {
+                    cursor.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean rotatePreviousBootAndCheckFailure(File dir) {
         File marker = new File(dir, FILE_BOOT_MARKER);
+        File openDiag = new File(dir, FILE_OPEN_DIAG_FLAG);
+        File lastCrash = new File(dir, FILE_LAST_CRASH);
+        File lastAnr = new File(dir, FILE_LAST_ANR);
         File bootLog = new File(dir, FILE_BOOT_LOG);
         File prevBootLog = new File(dir, FILE_PREV_BOOT_LOG);
-        if (marker.exists() && bootLog.exists() && bootLog.length() > 0) {
+
+        boolean incompletePrev = marker.exists();
+        if (incompletePrev && bootLog.exists() && bootLog.length() > 0) {
             String prev = readTextFile(bootLog);
             if (!prev.isEmpty()) {
                 writeTextFile(prevBootLog, prev);
-                mirrorExternal("=== Previous Launch Did Not Finish ===\n" + prev);
             }
         }
+        return openDiag.exists() || lastCrash.exists() || lastAnr.exists() || incompletePrev;
     }
 
     private static void startBootWatchdog() {
@@ -270,7 +462,7 @@ public final class QuizGramCrashGuard {
 
     private static void recordCrash(Thread thread, Throwable throwable) {
         String report = "=== QuizGram Crash Report ===\n"
-                + deviceHeader()
+                + deviceHeader(appContext)
                 + "\nThread: " + (thread != null ? thread.getName() : "unknown")
                 + "\nLast Stage: " + lastStage + "\n\n"
                 + stackTraceOf(throwable)
@@ -278,19 +470,25 @@ public final class QuizGramCrashGuard {
         File dir = filesDir;
         if (dir != null) {
             writeTextFile(new File(dir, FILE_LAST_CRASH), report);
+            writeTextFile(new File(dir, FILE_OPEN_DIAG_FLAG), "crash\n");
         }
         mirrorExternal(report);
+        Context ctx = appContext;
+        if (ctx != null) {
+            saveToPublicDownloads(ctx, report);
+        }
     }
 
     private static void recordAnr(long stalledMs) {
-        StringBuilder sb = new StringBuilder(2048);
+        StringBuilder sb = new StringBuilder(4096);
         sb.append("=== QuizGram Freeze/ANR Report ===\n");
-        sb.append(deviceHeader()).append('\n');
+        sb.append(deviceHeader(appContext)).append('\n');
         sb.append("Main thread stalled for: ").append(stalledMs).append(" ms\n");
         sb.append("Last Stage: ").append(lastStage).append("\n\n");
         sb.append("--- Main Thread Stack ---\n");
+        Thread mainThread = null;
         try {
-            Thread mainThread = Looper.getMainLooper().getThread();
+            mainThread = Looper.getMainLooper().getThread();
             for (StackTraceElement el : mainThread.getStackTrace()) {
                 sb.append("    at ").append(el.toString()).append('\n');
             }
@@ -298,16 +496,52 @@ public final class QuizGramCrashGuard {
             sb.append("Unable to read main thread stack: ").append(t).append('\n');
         }
         sb.append("\n--- Boot Stages ---\n").append(getBootStages());
+        sb.append("\n--- Other Active Threads ---\n");
+        try {
+            int count = 0;
+            Map<Thread, StackTraceElement[]> all = Thread.getAllStackTraces();
+            for (Map.Entry<Thread, StackTraceElement[]> entry : all.entrySet()) {
+                Thread t = entry.getKey();
+                if (t == mainThread || t == Thread.currentThread()) {
+                    continue;
+                }
+                StackTraceElement[] trace = entry.getValue();
+                if (trace == null || trace.length == 0) {
+                    continue;
+                }
+                if (count >= 12 || sb.length() > MAX_REPORT_CHARS - 1000) {
+                    break;
+                }
+                sb.append("[").append(t.getName()).append("] ").append(t.getState()).append('\n');
+                int limit = Math.min(trace.length, 10);
+                for (int i = 0; i < limit; i++) {
+                    sb.append("    at ").append(trace[i].toString()).append('\n');
+                }
+                count++;
+            }
+        } catch (Throwable ignored) {
+        }
         String report = sb.toString();
         File dir = filesDir;
         if (dir != null) {
             writeTextFile(new File(dir, FILE_LAST_ANR), report);
+            writeTextFile(new File(dir, FILE_OPEN_DIAG_FLAG), "anr\n");
         }
         mirrorExternal(report);
+        Context ctx = appContext;
+        if (ctx != null) {
+            saveToPublicDownloads(ctx, report);
+            try {
+                Intent intent = new Intent(ctx, QuizGramDiagActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                ctx.startActivity(intent);
+            } catch (Throwable t) {
+                Log.e(TAG, "Background launch of QuizGramDiagActivity blocked", t);
+            }
+        }
     }
 
-    private static String collectPendingReport() {
-        File dir = filesDir;
+    private static String collectPendingReport(File dir, boolean includeBootLog) {
         if (dir == null) {
             return null;
         }
@@ -315,11 +549,22 @@ public final class QuizGramCrashGuard {
         appendIfExists(sb, new File(dir, FILE_LAST_CRASH));
         appendIfExists(sb, new File(dir, FILE_LAST_ANR));
         appendIfExists(sb, new File(dir, FILE_LAST_HANDLED));
-        if (sb.length() == 0) {
-            File prev = new File(dir, FILE_PREV_BOOT_LOG);
-            if (prev.exists() && prev.length() > 0) {
-                sb.append("=== Previous Launch Interrupted / Froze ===\n");
-                sb.append(readTextFile(prev));
+        File prev = new File(dir, FILE_PREV_BOOT_LOG);
+        if (prev.exists() && prev.length() > 0) {
+            if (sb.length() > 0) {
+                sb.append("\n\n");
+            }
+            sb.append("=== Previous Launch Interrupted / Froze ===\n");
+            sb.append(readTextFile(prev));
+        }
+        if (includeBootLog) {
+            File cur = new File(dir, FILE_BOOT_LOG);
+            if (cur.exists() && cur.length() > 0) {
+                if (sb.length() > 0) {
+                    sb.append("\n\n");
+                }
+                sb.append("=== Latest Boot Log ===\n");
+                sb.append(readTextFile(cur));
             }
         }
         if (sb.length() == 0) {
@@ -337,24 +582,6 @@ public final class QuizGramCrashGuard {
                 sb.append("\n\n");
             }
             sb.append(readTextFile(file));
-        }
-    }
-
-    private static void clearReports() {
-        File dir = filesDir;
-        if (dir == null) {
-            return;
-        }
-        String[] names = {FILE_LAST_CRASH, FILE_LAST_ANR, FILE_LAST_HANDLED, FILE_PREV_BOOT_LOG};
-        for (String name : names) {
-            try {
-                File f = new File(dir, name);
-                if (f.exists()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    f.delete();
-                }
-            } catch (Throwable ignored) {
-            }
         }
     }
 
@@ -382,9 +609,9 @@ public final class QuizGramCrashGuard {
                         }
                     } catch (Throwable ignored) {
                     }
-                    clearReports();
+                    clearReports(activity);
                 })
-                .setNegativeButton("Dismiss", (dialog, which) -> clearReports())
+                .setNegativeButton("Dismiss", (dialog, which) -> clearReports(activity))
                 .show();
     }
 
@@ -402,8 +629,8 @@ public final class QuizGramCrashGuard {
         }
     }
 
-    private static String deviceHeader() {
-        String pkg = appContext != null ? appContext.getPackageName() : "app.quizgram.neko";
+    private static String deviceHeader(Context ctx) {
+        String pkg = ctx != null ? ctx.getPackageName() : "app.quizgram.neko";
         String abi = (Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0) ? Build.SUPPORTED_ABIS[0] : "unknown";
         return "Time: " + timestampNow()
                 + "\nPackage: " + pkg
@@ -428,6 +655,16 @@ public final class QuizGramCrashGuard {
         throwable.printStackTrace(pw);
         pw.flush();
         return sw.toString();
+    }
+
+    private static void deleteIfExists(File file) {
+        try {
+            if (file.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void writeTextFile(File file, String content) {

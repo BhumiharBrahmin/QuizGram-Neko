@@ -411,6 +411,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        if (tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.shouldRedirectToDiag()) {
+            super.onCreate(savedInstanceState);
+            if (tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.openDiagActivityNow(this)) {
+                finish();
+                return;
+            }
+        }
         isActive = true;
         activeInstanceCount++;
         if (BuildVars.DEBUG_VERSION) {
@@ -540,6 +547,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         });
         setupActionBarLayout();
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("setupActionBarLayout.done");
         drawerLayoutContainer.setParentActionBarLayout(actionBarLayout);
         actionBarLayout.setDrawerLayoutContainer(drawerLayoutContainer);
         actionBarLayout.setFragmentStack(mainFragmentsStack);
@@ -552,12 +560,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         actionBarLayout.setDelegate(this);
         fragmentPreviewWindow = new FragmentPreviewWindow(this, actionBarLayout);
         Theme.loadWallpaper(true);
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("Theme.loadWallpaper.done");
 
         checkCurrentAccount();
         updateCurrentConnectionState(currentAccount);
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.closeOtherAppActivities, this);
 
         currentConnectionState = ConnectionsManager.getInstance(currentAccount).getConnectionState();
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("ConnectionsManager.done");
 
         if (globalObserversGroup != null) {
             globalObserversGroup.removeAllObservers();
@@ -667,8 +677,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         }
         checkLayout();
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("checkLayout.done");
         checkSystemBarColors();
         handleIntent(getIntent(), false, savedInstanceState != null, false, null, true, true);
+        tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("handleIntent.done");
         try {
             String os1 = Build.DISPLAY;
             String os2 = Build.USER;

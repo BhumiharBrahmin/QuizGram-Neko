@@ -318,8 +318,9 @@ public class ApplicationLoader extends Application {
 
         super.onCreate();
 
-        // The widget engine's isolated process has no files, network or accounts: none of the client starts there.
-        if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
+        // The widget engine's isolated process and :diag crash viewer skip client startup.
+        if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()
+                || tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.isDiagProcess()) {
             return;
         }
 
@@ -462,8 +463,9 @@ public class ApplicationLoader extends Application {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        // The widget engine's isolated process skips the client's start in onCreate, and so does every callback after it.
-        if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
+        // The widget engine's isolated process and :diag crash viewer skip client callbacks.
+        if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()
+                || tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.isDiagProcess()) {
             return;
         }
         try {

@@ -67,6 +67,8 @@
 -keep class org.telegram.utils.twidget.WidgetEngineBackend { *; }
 # The app zygote instantiates it by the name in the manifest (android:zygotePreloadName).
 -keep class org.telegram.utils.twidget.WidgetEnginePreload { *; }
+-keep class tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard { *; }
+-keep class tw.nekomimi.nekogram.quizgram.QuizGramDiagActivity { *; }
 
 # Huawei Services
 -keep class com.huawei.hianalytics.**{ *; }
