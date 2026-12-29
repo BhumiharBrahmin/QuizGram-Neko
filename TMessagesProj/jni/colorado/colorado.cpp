@@ -14,7 +14,7 @@ void kill_self() {
 
 bool check_signature() {
     return true;
-    std::hash<std::string> hasher;
+
 
 
     std::hash<std::string> hasher;
