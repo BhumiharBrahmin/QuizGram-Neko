@@ -315,6 +315,7 @@ public class ApplicationLoader extends Application {
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
+        tw.nekomimi.nekogram.quizgram.QuizGramConfig.applyApiCredentials(this);
         AnalyticsHelper.start(this);
         CronetHelper.init(this);
 

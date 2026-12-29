@@ -46,6 +46,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
 
     private final List<ConfigHelper.News> newsList = new ArrayList<>();
 
+    private final int quizGramAiRow = rowId++;
+    private final int quizGramApiRow = rowId++;
     private final int generalRow = rowId++;
     private final int appearanceRow = rowId++;
     private final int chatRow = rowId++;
@@ -109,7 +111,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         subtitleView.setGravity(Gravity.CENTER);
         subtitleView.setSingleLine();
         subtitleView.setEllipsize(TextUtils.TruncateAt.END);
-        subtitleView.setText(String.format(Locale.US, "%s (%d)", BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE));
+        subtitleView.setText(String.format(Locale.US, "%s (%d) · Telegram for Keshav", BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE));
         ThemeBind.textColor(subtitleView, Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
         topView.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 168 - 12, 0, 0));
 
@@ -158,6 +160,10 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
 
         items.add(UItem.asCustomShadow(topView, 200 - 12));
 
+        items.add(UItem.asButtonSubtext(quizGramAiRow, R.drawable.input_ai, "QuizGram AI (Gemini · OpenAI · Meta)", "Made by Keshav · Use all 3 APIs together").slug("quizgram_ai"));
+        items.add(UItem.asButtonSubtext(quizGramApiRow, R.drawable.msg_secret, "Telegram API ID / Hash Setup", tw.nekomimi.nekogram.quizgram.QuizGramConfig.hasValidApiCredentials() ? "Configured locally on device" : "Tap to enter your my.telegram.org keys").slug("quizgram_api"));
+        items.add(UItem.asShadow("Telegram for Keshav · Made by Keshav (based on Nekogram)"));
+
         items.add(UItem.asButton(generalRow, R.drawable.msg_media, LocaleController.getString(R.string.General)).slug("general"));
         items.add(UItem.asButton(appearanceRow, R.drawable.msg_theme, LocaleController.getString(R.string.ChangeChannelNameColor2)).slug("appearance"));
         items.add(UItem.asButton(chatRow, R.drawable.msg_discussion, LocaleController.getString(R.string.Chat)).slug("chat"));
@@ -172,7 +178,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
 
         items.add(UItem.asButton(channelRow, R.drawable.msg_channel, LocaleController.getString(R.string.OfficialChannel), "@" + LocaleController.getString(R.string.OfficialChannelUsername)).slug("channel"));
         items.add(UItem.asButton(websiteRow, R.drawable.msg_language, LocaleController.getString(R.string.OfficialSite), "nekogram.app").slug("website"));
-        items.add(UItem.asButton(sourceCodeRow, R.drawable.msg_link, LocaleController.getString(R.string.ViewSourceCode), "GitHub").slug("sourceCode"));
+        items.add(UItem.asButton(sourceCodeRow, R.drawable.msg_link, LocaleController.getString(R.string.ViewSourceCode), "QuizGram-Neko").slug("sourceCode"));
         items.add(UItem.asButtonSubtext(translationRow, R.drawable.msg_translate, LocaleController.getString(R.string.Translation), LocaleController.getString(R.string.TranslationAbout)).slug("translation"));
         items.add(UItem.asButtonSubtext(donateRow, R.drawable.msg_input_like, LocaleController.getString(R.string.Donate), LocaleController.getString(R.string.DonateAbout)).slug("donate"));
         items.add(UItem.asShadow(null));
@@ -197,7 +203,11 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             return;
         }
         var id = item.id;
-        if (id == chatRow) {
+        if (id == quizGramAiRow) {
+            presentFragment(new tw.nekomimi.nekogram.quizgram.QuizGramAiActivity());
+        } else if (id == quizGramApiRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramConfig.showApiCredentialsDialog(this, () -> listView.adapter.update(true));
+        } else if (id == chatRow) {
             presentFragment(new NekoChatSettingsActivity());
         } else if (id == generalRow) {
             presentFragment(new NekoGeneralSettingsActivity());
@@ -218,7 +228,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         } else if (id == websiteRow) {
             Browser.openUrl(getParentActivity(), "https://nekogram.app");
         } else if (id == sourceCodeRow) {
-            Browser.openUrl(getParentActivity(), "https://github.com/Nekogram/Nekogram");
+            Browser.openUrl(getParentActivity(), "https://github.com/BhumiharBrahmin/QuizGram-Neko");
         } else if (id >= sponsorRow) {
             var news = newsList.get(id - sponsorRow);
             Browser.openUrl(getParentActivity(), news.url);

@@ -793,12 +793,21 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         moreButtonView.addSubItem(0, R.drawable.outline_shield_plain_24, getString(R.string.ProxySettings));
         moreButtonView.addSubItem(1, R.drawable.msg_qrcode, getString(R.string.QRLoginTitle));
         moreButtonView.addSubItem(2, R.drawable.profile_qr_scan_24, getString(R.string.ScanQrCode));
+        moreButtonView.addSubItem(3, R.drawable.msg_secret, "API ID / Hash Setup");
         moreButtonView.setDelegate(id -> {
             if (id == 0) {
                 presentFragment(new ProxyListActivity());
             } else if (id == 1) {
+                if (!tw.nekomimi.nekogram.quizgram.QuizGramConfig.hasValidApiCredentials()) {
+                    tw.nekomimi.nekogram.quizgram.QuizGramConfig.showApiCredentialsDialog(this, null);
+                    return;
+                }
                 setPage(VIEW_QR_LOGIN, true, null, false);
             } else if (id == 2) {
+                if (!tw.nekomimi.nekogram.quizgram.QuizGramConfig.hasValidApiCredentials()) {
+                    tw.nekomimi.nekogram.quizgram.QuizGramConfig.showApiCredentialsDialog(this, null);
+                    return;
+                }
                 loginQrScanner.showScanner(this, moreButtonView, (authorization, err) -> {
                     if ("CANCELLED".equals(err)) return;
                     if (authorization instanceof TLRPC.TL_auth_authorization auth) {
@@ -828,6 +837,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         BulletinFactory.of(slideViewsContainer, null).showForError(err);
                     }
                 });
+            } else if (id == 3) {
+                tw.nekomimi.nekogram.quizgram.QuizGramConfig.showApiCredentialsDialog(this, null);
             }
         });
         moreButtonView.setSubMenuOpenSide(1);
@@ -3291,6 +3302,11 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 changePhoneCode.settings = settings;
                 req = changePhoneCode;
             } else {
+                if (!tw.nekomimi.nekogram.quizgram.QuizGramConfig.hasValidApiCredentials()) {
+                    needHideProgress(false);
+                    tw.nekomimi.nekogram.quizgram.QuizGramConfig.showApiCredentialsDialog(LoginActivity.this, null);
+                    return;
+                }
                 ConnectionsManager.getInstance(currentAccount).cleanup(false);
 
                 TLRPC.TL_auth_sendCode sendCode = new TLRPC.TL_auth_sendCode();
@@ -3374,6 +3390,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("CodeExpired", R.string.CodeExpired));
                         } else if (error.text.startsWith("FLOOD_WAIT")) {
                             needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("FloodWait", R.string.FloodWait));
+                        } else if (error.text.contains("API_ID_INVALID") || error.text.contains("API_ID_PUBLISHED_FLOOD")) {
+                            tw.nekomimi.nekogram.quizgram.QuizGramConfig.showApiCredentialsDialog(LoginActivity.this, null);
                         } else if (error.code != -1000) {
                             AlertsCreator.processError(currentAccount, error, LoginActivity.this, req, phoneInputData.phoneNumber);
                         }
@@ -8840,6 +8858,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 getConnectionsManager().cleanup(false);
             }
 
+            if (!tw.nekomimi.nekogram.quizgram.QuizGramConfig.hasValidApiCredentials()) {
+                tw.nekomimi.nekogram.quizgram.QuizGramConfig.showApiCredentialsDialog(LoginActivity.this, null);
+                return;
+            }
             TLRPC.TL_auth_exportLoginToken req = new TLRPC.TL_auth_exportLoginToken();
             req.api_hash = BuildVars.APP_HASH;
             req.api_id = BuildVars.APP_ID;

@@ -1337,6 +1337,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
+    public final static int OPTION_ASK_AI = 120;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -36528,6 +36529,36 @@ public class ChatActivity extends BaseFragment implements
             } case OPTION_DETAILS: {
                 presentFragment(new MessageDetailsActivity(selectedObject));
                 break;
+            } case OPTION_ASK_AI: {
+                StringBuilder promptSb = new StringBuilder();
+                TLRPC.MessageMedia askMedia = selectedObject != null ? MessageObject.getMedia(selectedObject) : null;
+                if (askMedia instanceof TLRPC.TL_messageMediaPoll) {
+                    TLRPC.TL_messageMediaPoll mp = (TLRPC.TL_messageMediaPoll) askMedia;
+                    if (mp.poll != null) {
+                        if (mp.poll.question != null && !TextUtils.isEmpty(mp.poll.question.text)) {
+                            promptSb.append("Quiz question: ").append(mp.poll.question.text).append("\n");
+                        }
+                        if (mp.poll.answers != null) {
+                            char opt = 'A';
+                            for (TLRPC.PollAnswer ans : mp.poll.answers) {
+                                if (ans != null && ans.text != null && !TextUtils.isEmpty(ans.text.text)) {
+                                    promptSb.append(opt).append(") ").append(ans.text.text).append("\n");
+                                    opt++;
+                                }
+                            }
+                        }
+                        promptSb.append("Which option is correct and why?");
+                    }
+                } else if (selectedObject != null) {
+                    CharSequence c = getMessageContent(selectedObject, 0, false);
+                    if (!TextUtils.isEmpty(c)) {
+                        promptSb.append(c);
+                    }
+                }
+                Bundle aiArgs = new Bundle();
+                aiArgs.putString("prefill_prompt", promptSb.toString().trim());
+                presentFragment(new tw.nekomimi.nekogram.quizgram.QuizGramAiActivity(aiArgs));
+                break;
             } case OPTION_PRPR: {
                 if (checkSlowMode(chatActivityEnterView.getSendButton())) {
                     return;
@@ -49021,6 +49052,12 @@ public class ChatActivity extends BaseFragment implements
             items.add(getString(R.string.WelcomeMessageRevert));
             options.add(OPTION_WELCOME_REVERT);
             icons.add(R.drawable.outline_revert_24);
+        }
+
+        if (selectedObject != null && !selectedObject.isSponsored() && (selectedObject.type == MessageObject.TYPE_POLL || selectedObject.type == MessageObject.TYPE_TEXT || selectedObject.type == MessageObject.TYPE_ARTICLE || getMessageCaption(selectedObject, selectedObjectGroup) != null)) {
+            items.add(LocaleController.getString(R.string.QuizGramAskAi));
+            options.add(OPTION_ASK_AI);
+            icons.add(R.drawable.input_ai);
         }
     }
 

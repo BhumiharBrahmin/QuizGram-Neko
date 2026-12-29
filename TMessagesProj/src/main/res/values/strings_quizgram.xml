@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="QuizGramAiTab" translatable="false">AI</string>
+    <string name="QuizGramAiTitle" translatable="false">QuizGram AI</string>
+    <string name="QuizGramAiSubtitle" translatable="false">Gemini · OpenAI · Meta</string>
+    <string name="QuizGramMadeBy" translatable="false">Telegram for Keshav · Made by Keshav</string>
+    <string name="QuizGramApiSetup" translatable="false">API ID / Hash Setup</string>
+    <string name="QuizGramAskAi" translatable="false">Ask AI</string>
+</resources>
