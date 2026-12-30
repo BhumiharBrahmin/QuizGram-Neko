@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="hi" data-theme="light" data-font="md">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#c24a24" />
+  <meta name="description" content="BPSC TRE 4.0 (बिहार शिक्षक भर्ती परीक्षा) प्रो तैयारी ऐप — फ़ोन व टैबलेट के लिए अनुकूलित, वॉइस सर्च, Gemini AI बिना-दोहराव मॉक टेस्ट, विस्तृत व्याख्या, OMR A–E और ऑफलाइन PDF नोट्स।" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="BPSC TRE तैयारी" />
+
+  <title>BPSC TRE 4.0 तैयारी — बिहार शिक्षक भर्ती प्रो अभ्यास ऐप</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./assets/icons/favicon-64.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/base.css" />
+  <link rel="stylesheet" href="./css/components.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Tablet / Desktop Navigation Rail & Sidebar -->
+    <aside class="side-nav" id="sideNav" aria-label="साइड नेविगेशन">
+      <div class="side-nav__brand">
+        <img class="side-nav__brand-icon" src="./assets/icons/icon-192.png" alt="BPSC TRE ऐप" width="40" height="40" />
+        <div class="side-nav__brand-text">
+          <span class="side-nav__brand-title">BPSC TRE 4.0</span>
+          <span class="side-nav__brand-sub">TGT 9–10 • प्रो एडिशन</span>
+        </div>
+      </div>
+
+      <nav class="side-nav__links">
+        <button type="button" class="side-nav__item active" data-route="home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10.5 12 3l9 7.5"></path>
+            <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
+          </svg>
+          <span>होम</span>
+        </button>
+
+        <button type="button" class="side-nav__item" data-route="chapters">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+          <span>अध्याय</span>
+        </button>
+
+        <button type="button" class="side-nav__item" data-route="ai">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path>
+            <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"></path>
+          </svg>
+          <span>AI गुरु</span>
+        </button>
+
+        <button type="button" class="side-nav__item" data-route="mock">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15.5 14"></polyline>
+          </svg>
+          <span>मॉक टेस्ट</span>
+        </button>
+
+        <button type="button" class="side-nav__item" data-route="revision">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span>रिवीज़न</span>
+        </button>
+
+        <button type="button" class="side-nav__item" data-route="progress">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="20" x2="18" y2="10"></line>
+            <line x1="12" y1="20" x2="12" y2="4"></line>
+            <line x1="6" y1="20" x2="6" y2="14"></line>
+          </svg>
+          <span>प्रगति</span>
+        </button>
+      </nav>
+
+      <div class="side-nav__footer">
+        <div class="side-nav__tools">
+          <button type="button" class="btn btn--secondary btn--sm btn--full" id="sideFocusBtn">⏱ फोकस व साउंड</button>
+          <div class="font-scale-group" aria-label="फ़ॉन्ट आकार">
+            <button type="button" class="font-scale-btn" data-font-btn="sm" title="छोटा फ़ॉन्ट">A−</button>
+            <button type="button" class="font-scale-btn active" data-font-btn="md" title="सामान्य फ़ॉन्ट">A</button>
+            <button type="button" class="font-scale-btn" data-font-btn="lg" title="बड़ा फ़ॉन्ट">A+</button>
+          </div>
+        </div>
+        <!-- Locked Creator Credit -->
+        <div class="side-nav__creator" title="निर्माता क्रेडिट (लॉक)">
+          <span aria-hidden="true">🔒</span>
+          <span>निर्माता: केशव सिंह • v3.0</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="app-content-wrap">
+      <!-- Top Header -->
+      <header class="top-bar" id="topBar">
+        <div class="top-bar__brand">
+          <img class="top-bar__icon" src="./assets/icons/icon-192.png" alt="BPSC TRE ऐप आइकन" width="34" height="34" />
+          <div class="top-bar__titles">
+            <span class="top-bar__title" id="headerTitle">BPSC TRE 4.0 तैयारी</span>
+            <span class="top-bar__sub" id="headerSubtitle">केशव सिंह • TGT 9–10</span>
+          </div>
+        </div>
+        <div class="top-bar__actions">
+          <div class="top-bar__desktop-tools">
+            <button type="button" class="btn btn--secondary btn--sm" id="topFocusBtn" title="फोकस टाइमर व बैकग्राउंड साउंड">⏱ फोकस</button>
+          </div>
+          <button type="button" class="icon-btn" id="fontCycleBtn" aria-label="फ़ॉन्ट आकार बदलें" title="फ़ॉन्ट आकार (A− / A / A+)">
+            <span style="font-size:0.84rem;font-weight:800;font-family:var(--font-latin);">Aa</span>
+          </button>
+          <button type="button" class="icon-btn" id="progressTopBtn" aria-label="प्रगति एवं बैकअप" title="प्रगति">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="20" x2="18" y2="10"></line>
+              <line x1="12" y1="20" x2="12" y2="4"></line>
+              <line x1="6" y1="20" x2="6" y2="14"></line>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="थीम बदलें (लाइट/सेपिया/डार्क)" title="थीम बदलें">
+            <span id="themeIcon"></span>
+          </button>
+          <button type="button" class="icon-btn" id="settingsBtn" aria-label="परीक्षा सेटिंग्स" title="सेटिंग्स">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Dynamic Content -->
+      <main class="app-main" id="appMain" role="main">
+        <div class="card" style="text-align:center; padding:32px 16px;">
+          <p class="muted">1,986 प्रश्न लोड हो रहे हैं...</p>
+        </div>
+      </main>
+    </div>
+
+    <!-- Phone Bottom Navigation (auto-hidden on Tablet/Desktop ≥768px) -->
+    <nav class="bottom-nav" id="bottomNav" aria-label="मुख्य नेविगेशन">
+      <button type="button" class="nav-item active" data-route="home" id="nav-home">
+        <span class="nav-item__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10.5 12 3l9 7.5"></path>
+            <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
+          </svg>
+        </span>
+        <span>होम</span>
+      </button>
+
+      <button type="button" class="nav-item" data-route="chapters" id="nav-chapters">
+        <span class="nav-item__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+        </span>
+        <span>अध्याय</span>
+      </button>
+
+      <button type="button" class="nav-item" data-route="ai" id="nav-ai">
+        <span class="nav-item__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path>
+            <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"></path>
+          </svg>
+        </span>
+        <span>AI गुरु</span>
+      </button>
+
+      <button type="button" class="nav-item" data-route="mock" id="nav-mock">
+        <span class="nav-item__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15.5 14"></polyline>
+          </svg>
+        </span>
+        <span>मॉक टेस्ट</span>
+      </button>
+
+      <button type="button" class="nav-item" data-route="revision" id="nav-revision">
+        <span class="nav-item__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </span>
+        <span>रिवीज़न</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal Container -->
+  <div id="modalRoot"></div>
+  <!-- Toast Container -->
+  <div id="toastRoot" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

@@ -124,6 +124,17 @@ public class QuizGramAiActivity extends BaseFragment {
         toolRow.setOrientation(LinearLayout.HORIZONTAL);
         toolRow.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(2), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
 
+        // Highlighted 1-tap BPSC TRE 4.0 integrated offline app chip
+        TextView bpscChip = new TextView(context);
+        bpscChip.setText("BPSC 4.0");
+        bpscChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+        bpscChip.setTypeface(AndroidUtilities.bold());
+        bpscChip.setTextColor(Color.WHITE);
+        bpscChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
+        bpscChip.setBackground(makeCardBackground(0xFF7C3AED, 14, 0));
+        bpscChip.setOnClickListener(v -> presentFragment(new QuizGramBpscActivity()));
+        toolRow.addView(bpscChip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
+
         // Highlighted 1-tap 40+ Page Notes PDF generator chip
         TextView notes40Chip = new TextView(context);
         notes40Chip.setText("40+p Notes PDF");

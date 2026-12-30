@@ -96,7 +96,7 @@ public class NekoConfig {
     public static boolean forceHttpStreaming = false;
     public static boolean formatTimeWithSeconds = false;
     public static boolean gooeyAvatarAnimation = true;
-    public static boolean hideAllTab = false;
+    public static boolean hideAllTab = true;
     public static boolean hideBottomNavigationBar = false;
     public static boolean hideChannelBottomButtons = false;
     public static boolean hideKeyboardOnChatScroll = false;
@@ -203,7 +203,7 @@ public class NekoConfig {
             forceHttpStreaming = preferences.getBoolean("forceHttpStreaming", false);
             formatTimeWithSeconds = preferences.getBoolean("formatTimeWithSeconds", false);
             gooeyAvatarAnimation = preferences.getBoolean("gooeyAvatarAnimation", true);
-            hideAllTab = preferences.getBoolean("hideAllTab", false);
+            hideAllTab = preferences.getBoolean("hideAllTab", true);
             hideBottomNavigationBar = preferences.getBoolean("hideBottomNavigationBar", false);
             hideChannelBottomButtons = preferences.getBoolean("hideChannelBottomButtons", false);
             hideKeyboardOnChatScroll = preferences.getBoolean("hideKeyboardOnChatScroll", false);

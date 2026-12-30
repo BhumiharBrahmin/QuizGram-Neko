@@ -1,0 +1,25 @@
+{
+  "name": "BPSC TRE 4.0 तैयारी — कक्षा 9–10 TGT",
+  "short_name": "BPSC TRE 4.0",
+  "description": "बीपीएससी टीआरई 4.0 (वर्ग 9–10 सामाजिक विज्ञान) ऑफलाइन तैयारी ऐप — 1,986 प्रश्न, OMR मॉक टेस्ट और नेगेटिव मार्किंग विश्लेषण।",
+  "lang": "hi",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#faf6ef",
+  "theme_color": "#c24a24",
+  "icons": [
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
