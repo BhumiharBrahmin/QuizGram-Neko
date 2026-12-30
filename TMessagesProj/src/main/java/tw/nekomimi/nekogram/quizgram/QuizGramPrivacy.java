@@ -50,6 +50,44 @@ public final class QuizGramPrivacy {
 
     private static final int MAX_SAVED_DELETED = 200;
 
+    // Zero-I/O volatile in-memory cache so hot paths (polls, messages, scrolling) never hit disk
+    private static volatile boolean cacheLoaded = false;
+    private static volatile boolean cGhost = false;
+    private static volatile boolean cDontRead = false;
+    private static volatile boolean cDontTyping = false;
+    private static volatile boolean cKeepOffline = false;
+    private static volatile boolean cHideStoryViews = false;
+    private static volatile boolean cAllowCopyRestricted = true;
+    private static volatile boolean cHideAds = true;
+    private static volatile boolean cSaveDeleted = true;
+    private static volatile boolean cAllowScreenshots = true;
+    private static volatile boolean cFreshReconnect = true;
+
+    private static final java.util.concurrent.ExecutorService vaultExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "QuizGram-Vault");
+                t.setDaemon(true);
+                t.setPriority(Thread.MIN_PRIORITY);
+                return t;
+            });
+
+    private static void ensureCache() {
+        if (cacheLoaded) return;
+        SharedPreferences p = getPrefs();
+        if (p == null) return;
+        cGhost = p.getBoolean(KEY_GHOST_MASTER, false);
+        cDontRead = p.getBoolean(KEY_DONT_READ, false);
+        cDontTyping = p.getBoolean(KEY_DONT_TYPING, false);
+        cKeepOffline = p.getBoolean(KEY_KEEP_OFFLINE, false);
+        cHideStoryViews = p.getBoolean(KEY_HIDE_STORY_VIEWS, false);
+        cAllowCopyRestricted = p.getBoolean(KEY_ALLOW_COPY_RESTRICTED, true);
+        cHideAds = p.getBoolean(KEY_HIDE_ADS, true);
+        cSaveDeleted = p.getBoolean(KEY_SAVE_DELETED, true);
+        cAllowScreenshots = p.getBoolean(KEY_ALLOW_SCREENSHOTS, true);
+        cFreshReconnect = p.getBoolean(KEY_FRESH_RECONNECT, true);
+        cacheLoaded = true;
+    }
+
     private QuizGramPrivacy() {
     }
 
@@ -62,11 +100,17 @@ public final class QuizGramPrivacy {
     }
 
     public static boolean isGhostMode() {
-        SharedPreferences p = getPrefs();
-        return p != null && p.getBoolean(KEY_GHOST_MASTER, false);
+        ensureCache();
+        return cGhost;
     }
 
     public static void setGhostMode(boolean enabled) {
+        cGhost = enabled;
+        cDontRead = enabled;
+        cDontTyping = enabled;
+        cKeepOffline = enabled;
+        cHideStoryViews = enabled;
+        cacheLoaded = true;
         SharedPreferences p = getPrefs();
         if (p == null) return;
         p.edit()
@@ -79,83 +123,101 @@ public final class QuizGramPrivacy {
     }
 
     public static boolean isDontSendRead() {
-        SharedPreferences p = getPrefs();
-        return p != null && (p.getBoolean(KEY_GHOST_MASTER, false) || p.getBoolean(KEY_DONT_READ, false));
+        ensureCache();
+        return cGhost || cDontRead;
     }
 
     public static void setDontSendRead(boolean v) {
+        cDontRead = v;
+        cacheLoaded = true;
         putBool(KEY_DONT_READ, v);
     }
 
     public static boolean isDontSendTyping() {
-        SharedPreferences p = getPrefs();
-        return p != null && (p.getBoolean(KEY_GHOST_MASTER, false) || p.getBoolean(KEY_DONT_TYPING, false));
+        ensureCache();
+        return cGhost || cDontTyping;
     }
 
     public static void setDontSendTyping(boolean v) {
+        cDontTyping = v;
+        cacheLoaded = true;
         putBool(KEY_DONT_TYPING, v);
     }
 
     public static boolean isKeepOffline() {
-        SharedPreferences p = getPrefs();
-        return p != null && (p.getBoolean(KEY_GHOST_MASTER, false) || p.getBoolean(KEY_KEEP_OFFLINE, false));
+        ensureCache();
+        return cGhost || cKeepOffline;
     }
 
     public static void setKeepOffline(boolean v) {
+        cKeepOffline = v;
+        cacheLoaded = true;
         putBool(KEY_KEEP_OFFLINE, v);
     }
 
     public static boolean isHideStoryViews() {
-        SharedPreferences p = getPrefs();
-        return p != null && (p.getBoolean(KEY_GHOST_MASTER, false) || p.getBoolean(KEY_HIDE_STORY_VIEWS, false));
+        ensureCache();
+        return cGhost || cHideStoryViews;
     }
 
     public static void setHideStoryViews(boolean v) {
+        cHideStoryViews = v;
+        cacheLoaded = true;
         putBool(KEY_HIDE_STORY_VIEWS, v);
     }
 
     public static boolean isAllowCopyRestricted() {
-        SharedPreferences p = getPrefs();
-        return p != null && p.getBoolean(KEY_ALLOW_COPY_RESTRICTED, true);
+        ensureCache();
+        return cAllowCopyRestricted;
     }
 
     public static void setAllowCopyRestricted(boolean v) {
+        cAllowCopyRestricted = v;
+        cacheLoaded = true;
         putBool(KEY_ALLOW_COPY_RESTRICTED, v);
     }
 
     public static boolean isHideAds() {
-        SharedPreferences p = getPrefs();
-        return p == null || p.getBoolean(KEY_HIDE_ADS, true);
+        ensureCache();
+        return cHideAds;
     }
 
     public static void setHideAds(boolean v) {
+        cHideAds = v;
+        cacheLoaded = true;
         putBool(KEY_HIDE_ADS, v);
     }
 
     public static boolean isSaveDeleted() {
-        SharedPreferences p = getPrefs();
-        return p == null || p.getBoolean(KEY_SAVE_DELETED, true);
+        ensureCache();
+        return cSaveDeleted;
     }
 
     public static void setSaveDeleted(boolean v) {
+        cSaveDeleted = v;
+        cacheLoaded = true;
         putBool(KEY_SAVE_DELETED, v);
     }
 
     public static boolean isAllowScreenshots() {
-        SharedPreferences p = getPrefs();
-        return p == null || p.getBoolean(KEY_ALLOW_SCREENSHOTS, true);
+        ensureCache();
+        return cAllowScreenshots;
     }
 
     public static void setAllowScreenshots(boolean v) {
+        cAllowScreenshots = v;
+        cacheLoaded = true;
         putBool(KEY_ALLOW_SCREENSHOTS, v);
     }
 
     public static boolean isFreshReconnect() {
-        SharedPreferences p = getPrefs();
-        return p == null || p.getBoolean(KEY_FRESH_RECONNECT, true);
+        ensureCache();
+        return cFreshReconnect;
     }
 
     public static void setFreshReconnect(boolean v) {
+        cFreshReconnect = v;
+        cacheLoaded = true;
         putBool(KEY_FRESH_RECONNECT, v);
     }
 
@@ -206,12 +268,10 @@ public final class QuizGramPrivacy {
         if (!isSaveDeleted() || mc == null || msgIds == null || msgIds.isEmpty()) {
             return;
         }
+        final ArrayList<String[]> captured = new ArrayList<>();
+        String chatTitle = null;
+        String nowStr = null;
         try {
-            SharedPreferences p = getPrefs();
-            if (p == null) return;
-            JSONArray arr = new JSONArray(p.getString(KEY_DELETED_VAULT, "[]"));
-            boolean changed = false;
-
             for (int i = 0; i < msgIds.size(); i++) {
                 Integer mid = msgIds.get(i);
                 if (mid == null) continue;
@@ -225,23 +285,36 @@ public final class QuizGramPrivacy {
                         continue;
                     }
                 }
-                String chatTitle = resolveDialogName(mc, dialogId);
-                JSONObject item = new JSONObject();
-                item.put("chat", chatTitle);
-                item.put("text", text.length() > 1200 ? text.substring(0, 1200) + "..." : text);
-                item.put("time", new SimpleDateFormat("dd MMM, hh:mm a", Locale.US).format(new Date()));
-                arr.put(item);
-                changed = true;
+                if (chatTitle == null) chatTitle = resolveDialogName(mc, dialogId);
+                if (nowStr == null) nowStr = new SimpleDateFormat("dd MMM, hh:mm a", Locale.US).format(new Date());
+                captured.add(new String[]{
+                        chatTitle,
+                        text.length() > 1200 ? text.substring(0, 1200) + "..." : text,
+                        nowStr
+                });
             }
-
-            if (changed) {
+        } catch (Throwable ignored) {
+        }
+        if (captured.isEmpty()) return;
+        vaultExecutor.execute(() -> {
+            try {
+                SharedPreferences p = getPrefs();
+                if (p == null) return;
+                JSONArray arr = new JSONArray(p.getString(KEY_DELETED_VAULT, "[]"));
+                for (String[] row : captured) {
+                    JSONObject item = new JSONObject();
+                    item.put("chat", row[0]);
+                    item.put("text", row[1]);
+                    item.put("time", row[2]);
+                    arr.put(item);
+                }
                 while (arr.length() > MAX_SAVED_DELETED) {
                     arr.remove(0);
                 }
                 p.edit().putString(KEY_DELETED_VAULT, arr.toString()).apply();
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
-        }
+        });
     }
 
     private static MessageObject findCachedMessage(MessagesController mc, long dialogId, int msgId) {
