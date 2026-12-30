@@ -1344,6 +1344,9 @@ public class StoriesController {
         userStories.max_read_id = newReadId;
         dialogIdToMaxReadId.put(dialogId, newReadId);
         if (newReadId > currentReadId) {
+            if (tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isHideStoryViews()) {
+                return false;
+            }
             if (!profile) {
                 storiesStorage.updateMaxReadId(dialogId, newReadId);
             }

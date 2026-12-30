@@ -4636,7 +4636,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isChatNoForwards(TLRPC.Chat chat) {
-        if (NekoConfig.shouldNOTTrustMe) {
+        if (NekoConfig.shouldNOTTrustMe || tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isAllowCopyRestricted()) {
             return false;
         }
         if (chat == null) {
@@ -4664,7 +4664,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isUserNoForwards(TLRPC.UserFull userFull) {
-        if (userFull == null) {
+        if (userFull == null || tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isAllowCopyRestricted()) {
             return false;
         }
 
@@ -8665,7 +8665,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
 
                         TL_account.updateStatus req = new TL_account.updateStatus();
-                        req.offline = false;
+                        req.offline = tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isKeepOffline();
                         statusRequest = getConnectionsManager().sendRequest(req, (response, error) -> {
                             if (error == null) {
                                 lastStatusUpdateTime = System.currentTimeMillis();
@@ -9531,6 +9531,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean sendTyping(long dialogId, long threadMsgId, int action, String emojicon, int classGuid) {
+        if (tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isDontSendTyping()) {
+            return false;
+        }
         if (action < 0 || action >= sendingTypings.length || dialogId == 0) {
             return false;
         }
@@ -12853,6 +12856,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markDialogAsRead(long dialogId, int maxPositiveId, int maxNegativeId, int maxDate, boolean popup, long threadId, int countDiff, boolean readNow, int scheduledCount) {
+        if (tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isDontSendRead()) {
+            return;
+        }
         boolean createReadTask;
 
         if (threadId != 0) {
@@ -19519,6 +19525,10 @@ public class MessagesController extends BaseController implements NotificationCe
             for (int a = 0, size = deletedMessages.size(); a < size; a++) {
                 long key = deletedMessages.keyAt(a);
                 ArrayList<Integer> arrayList = deletedMessages.valueAt(a);
+                try {
+                    tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.captureDeletedMessages(this, key, arrayList);
+                } catch (Throwable ignored) {
+                }
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(key, arrayList, false, true, 0, 0);
                     getMessagesStorage().updateDialogsWithDeletedMessages(key, -key, arrayList, dialogIds);
@@ -19918,6 +19928,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public SponsoredMessagesInfo getSponsoredMessages(long dialogId) {
+        if (tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isHideAds()) {
+            return null;
+        }
         SponsoredMessagesInfo info = sponsoredMessages.get(dialogId);
         if (info != null && (info.loading || Math.abs(SystemClock.elapsedRealtime() - info.loadTime) <= 5 * 60 * 1000)) {
             return info;

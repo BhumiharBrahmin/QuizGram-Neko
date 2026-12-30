@@ -55,6 +55,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final int quizGramTimerRow = rowId++;
     private final int quizGramNotebookRow = rowId++;
     private final int quizGramRecorderRow = rowId++;
+    private final int quizGramPrivacyRow = rowId++;
+    private final int quizGramVaultRow = rowId++;
     private final int generalRow = rowId++;
     private final int appearanceRow = rowId++;
     private final int chatRow = rowId++;
@@ -183,6 +185,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asButtonSubtext(quizGramTimerRow, R.drawable.msg_autodelete, "Study Focus Timer (Pomodoro)", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getStudyStatusSummary(getParentActivity())).slug("quizgram_timer"));
         items.add(UItem.asButtonSubtext(quizGramNotebookRow, R.drawable.msg_saved, "Revision Notebook", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getSavedNotesCount(getParentActivity()) + " saved notes · Export PDF anytime").slug("quizgram_notebook"));
         items.add(UItem.asButtonSubtext(quizGramRecorderRow, R.drawable.msg_calls, tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.isRecording() ? "Stop Audio Recording (● REC)" : "Record Lecture / Call Audio", "Saves .m4a directly to Downloads/").slug("quizgram_recorder"));
+        items.add(UItem.asButtonSubtext(quizGramPrivacyRow, R.drawable.msg_secret, "Ghost Mode & Privacy (AyuGram)", tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.getSummaryStatus()).slug("quizgram_privacy"));
+        items.add(UItem.asButtonSubtext(quizGramVaultRow, R.drawable.msg_delete, "Deleted Messages Vault", tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.getDeletedCount() + " saved deleted messages · Export PDF").slug("quizgram_vault"));
         items.add(UItem.asShadow("Custom crafted by Keshav Singh · Fast, Clean & Ad-Free"));
 
         items.add(UItem.asButton(generalRow, R.drawable.msg_media, LocaleController.getString(R.string.General)).slug("general"));
@@ -244,6 +248,10 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showPomodoroDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramNotebookRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showNotebookDialog(this);
+        } else if (id == quizGramPrivacyRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.showPrivacyHubDialog(this, () -> listView.adapter.update(true));
+        } else if (id == quizGramVaultRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.showDeletedVaultDialog(this);
         } else if (id == quizGramRecorderRow) {
             android.app.Activity act = getParentActivity();
             if (tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.isRecording()) {
