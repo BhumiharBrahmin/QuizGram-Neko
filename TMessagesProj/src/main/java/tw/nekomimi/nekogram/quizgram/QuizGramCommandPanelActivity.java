@@ -135,6 +135,7 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
                 {"Talk Like Me", "meri tarah baat karna on karo"},
                 {"Ghost ON", "ghost on"},
                 {"Ghost OFF", "ghost off"},
+                {"Memory", "memory"},
                 {"Status", "status"}
         };
         for (int i = 0; i < quickCmds.length; i++) {
@@ -341,11 +342,16 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
             QuizGramPrivacy.setGhostMode(false);
             return "Ghost Mode OFF kar diya hai.";
         }
+        if (lower.equals("memory") || lower.equals("memory dikhao")) {
+            return "Long-Term Personal Memory (Local on device):\n\n" + QuizGramAutoReply.getAllLongTermMemoryText();
+        }
         if (lower.equals("status")) {
             return "Live Status:\n"
                     + "• Auto-Reply: " + (QuizGramAutoReply.isEnabled() ? "ON" : "OFF") + "\n"
                     + "• Mode: " + (QuizGramAutoReply.isTalkLikeMe() ? "Talk Like Me" : "Assistant") + "\n"
                     + "• Mood: " + QuizGramAutoReply.getMood() + "\n"
+                    + "• Long-Term Profiles: " + QuizGramAutoReply.getLongTermProfilesCount()
+                    + " (" + QuizGramAutoReply.getGlobalSamplesCount() + " style lines)\n"
                     + "• Schedule: " + QuizGramAutoReply.getScheduleLabel() + "\n"
                     + "• Ghost Mode: " + (QuizGramPrivacy.isGhostMode() ? "ON" : "OFF") + "\n"
                     + "• Contact Rules: " + QuizGramAutoReply.getRulesSummary();

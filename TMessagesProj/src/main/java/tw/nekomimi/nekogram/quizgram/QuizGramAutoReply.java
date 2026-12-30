@@ -59,6 +59,8 @@ public final class QuizGramAutoReply {
     private static final String KEY_RULES_JSON = "contact_rules_json";
     private static final String KEY_CMD_MEMORY_JSON = "cmd_memory_json";
     private static final String KEY_CHAT_MEM_PREFIX = "chat_mem_";
+    private static final String KEY_LONG_TERM_PROFILES_JSON = "long_term_profiles_json";
+    private static final String KEY_GLOBAL_STYLE_JSON = "global_style_samples_json";
     private static final String KEY_START_HOUR = "schedule_start_hour"; // -1 = always while ON
     private static final String KEY_END_HOUR = "schedule_end_hour";
     private static final String KEY_LOG = "reply_log";
@@ -265,7 +267,7 @@ public final class QuizGramAutoReply {
             obj.put("r", role);
             obj.put("t", trim(text, 300));
             arr.put(obj);
-            while (arr.length() > 14) {
+            while (arr.length() > 40) {
                 arr.remove(0);
             }
             p.edit().putString(KEY_CMD_MEMORY_JSON, arr.toString()).apply();
@@ -278,6 +280,169 @@ public final class QuizGramAutoReply {
         if (p != null) p.edit().putString(KEY_CMD_MEMORY_JSON, "[]").apply();
     }
 
+    public static void clearAllLongTermMemory() {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            p.edit()
+                    .remove(KEY_LONG_TERM_PROFILES_JSON)
+                    .remove(KEY_GLOBAL_STYLE_JSON)
+                    .apply();
+        }
+    }
+
+    public static int getLongTermProfilesCount() {
+        try {
+            SharedPreferences p = getPrefs();
+            if (p == null) return 0;
+            return new JSONObject(p.getString(KEY_LONG_TERM_PROFILES_JSON, "{}")).length();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    public static int getGlobalSamplesCount() {
+        try {
+            SharedPreferences p = getPrefs();
+            if (p == null) return 0;
+            return new JSONArray(p.getString(KEY_GLOBAL_STYLE_JSON, "[]")).length();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    public static void observeOutgoingSample(long dialogId, String peerName, String text) {
+        if (TextUtils.isEmpty(text)) return;
+        String clean = trim(text, 140);
+        if (clean.length() < 2 || clean.startsWith("🤖 [Auto-Reply]")) return;
+        SharedPreferences p = getPrefs();
+        if (p == null) return;
+        try {
+            // 1. Update per-person long-term samples (keep up to 20)
+            JSONObject all = new JSONObject(p.getString(KEY_LONG_TERM_PROFILES_JSON, "{}"));
+            String key = String.valueOf(dialogId);
+            JSONObject prof = all.optJSONObject(key);
+            if (prof == null) {
+                prof = new JSONObject();
+                prof.put("samples", new JSONArray());
+            }
+            if (!TextUtils.isEmpty(peerName)) {
+                prof.put("name", peerName);
+            }
+            JSONArray samples = prof.optJSONArray("samples");
+            if (samples == null) {
+                samples = new JSONArray();
+                prof.put("samples", samples);
+            }
+            samples.put(clean);
+            while (samples.length() > 20) {
+                samples.remove(0);
+            }
+            prof.put("updated", new SimpleDateFormat("dd MMM, hh:mm a", Locale.US).format(new Date()));
+            all.put(key, prof);
+
+            // Cap total stored profiles at 60 to stay lightweight
+            if (all.length() > 60) {
+                java.util.Iterator<String> it = all.keys();
+                if (it.hasNext()) {
+                    all.remove(it.next());
+                }
+            }
+
+            // 2. Update global style samples (keep up to 30)
+            JSONArray global = new JSONArray(p.getString(KEY_GLOBAL_STYLE_JSON, "[]"));
+            global.put(clean);
+            while (global.length() > 30) {
+                global.remove(0);
+            }
+
+            p.edit()
+                    .putString(KEY_LONG_TERM_PROFILES_JSON, all.toString())
+                    .putString(KEY_GLOBAL_STYLE_JSON, global.toString())
+                    .apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void saveLongTermNoteForPeer(long dialogId, String peerName, String note) {
+        if (TextUtils.isEmpty(note)) return;
+        SharedPreferences p = getPrefs();
+        if (p == null) return;
+        try {
+            JSONObject all = new JSONObject(p.getString(KEY_LONG_TERM_PROFILES_JSON, "{}"));
+            String key = String.valueOf(dialogId);
+            JSONObject prof = all.optJSONObject(key);
+            if (prof == null) prof = new JSONObject();
+            if (!TextUtils.isEmpty(peerName)) prof.put("name", peerName);
+            prof.put("notes", trim(note, 350));
+            all.put(key, prof);
+            p.edit().putString(KEY_LONG_TERM_PROFILES_JSON, all.toString()).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String getLongTermProfileForPrompt(long dialogId) {
+        SharedPreferences p = getPrefs();
+        if (p == null) return "";
+        StringBuilder sb = new StringBuilder();
+        try {
+            JSONObject all = new JSONObject(p.getString(KEY_LONG_TERM_PROFILES_JSON, "{}"));
+            JSONObject prof = all.optJSONObject(String.valueOf(dialogId));
+            if (prof != null) {
+                String notes = prof.optString("notes", "");
+                if (!notes.isEmpty()) {
+                    sb.append("Relationship / learned context: ").append(notes).append('\n');
+                }
+                JSONArray samples = prof.optJSONArray("samples");
+                if (samples != null && samples.length() > 0) {
+                    sb.append("How Keshav usually talks to this person:\n");
+                    int start = Math.max(0, samples.length() - 12);
+                    for (int i = start; i < samples.length(); i++) {
+                        sb.append("- ").append(samples.optString(i)).append('\n');
+                    }
+                }
+            }
+            if (sb.length() == 0) {
+                JSONArray global = new JSONArray(p.getString(KEY_GLOBAL_STYLE_JSON, "[]"));
+                if (global.length() > 0) {
+                    sb.append("Keshav's general texting style:\n");
+                    int start = Math.max(0, global.length() - 10);
+                    for (int i = start; i < global.length(); i++) {
+                        sb.append("- ").append(global.optString(i)).append('\n');
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return sb.toString();
+    }
+
+    public static String getAllLongTermMemoryText() {
+        SharedPreferences p = getPrefs();
+        if (p == null) return "No long-term memory yet.";
+        StringBuilder sb = new StringBuilder();
+        try {
+            JSONObject all = new JSONObject(p.getString(KEY_LONG_TERM_PROFILES_JSON, "{}"));
+            sb.append("People learned: ").append(all.length())
+                    .append(" · Global style lines: ").append(getGlobalSamplesCount()).append("\n\n");
+            java.util.Iterator<String> keys = all.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                JSONObject prof = all.optJSONObject(k);
+                if (prof == null) continue;
+                String name = prof.optString("name", "Chat " + k);
+                JSONArray samples = prof.optJSONArray("samples");
+                int sc = samples != null ? samples.length() : 0;
+                sb.append("• ").append(name).append(" (").append(sc).append(" style lines)\n");
+                String notes = prof.optString("notes", "");
+                if (!notes.isEmpty()) {
+                    sb.append("  Note: ").append(notes).append('\n');
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return sb.toString();
+    }
+
     public static String getLiveStateSummaryForAi() {
         return "enabled=" + isEnabled()
                 + ", talkLikeMe=" + isTalkLikeMe()
@@ -287,6 +452,8 @@ public final class QuizGramAutoReply {
                 + ", cooldownMin=" + getCooldownMinutes()
                 + ", mood=\"" + getMood() + "\""
                 + ", ghostMode=" + QuizGramPrivacy.isGhostMode()
+                + ", longTermProfiles=" + getLongTermProfilesCount()
+                + ", globalStyleLines=" + getGlobalSamplesCount()
                 + ", persona=\"" + trim(getPersona(), 220) + "\""
                 + ", rules=[" + getRulesSummary() + "]";
     }
@@ -301,9 +468,9 @@ public final class QuizGramAutoReply {
         SharedPreferences p = getPrefs();
         if (p == null) return;
         String prev = p.getString(KEY_CHAT_MEM_PREFIX + dialogId, "");
-        String next = prev + "Them: " + trim(incoming, 100) + "\nMe: " + trim(reply, 120) + "\n";
-        if (next.length() > 700) {
-            next = next.substring(next.length() - 700);
+        String next = prev + "Them: " + trim(incoming, 120) + "\nMe: " + trim(reply, 140) + "\n";
+        if (next.length() > 2400) {
+            next = next.substring(next.length() - 2400);
         }
         p.edit().putString(KEY_CHAT_MEM_PREFIX + dialogId, next).apply();
     }
@@ -348,7 +515,7 @@ public final class QuizGramAutoReply {
     }
 
     public static void onNewMessages(MessagesController mc, int account, long dialogId, ArrayList<MessageObject> messages) {
-        if (!isEnabled() || !isInsideSchedule() || mc == null || messages == null || messages.isEmpty()) {
+        if (mc == null || messages == null || messages.isEmpty()) {
             return;
         }
         if (!DialogObject.isUserDialog(dialogId)) {
@@ -360,6 +527,22 @@ public final class QuizGramAutoReply {
         }
         TLRPC.User sender = mc.getUser(dialogId);
         if (sender == null || sender.bot || sender.self || sender.deleted) {
+            return;
+        }
+
+        // Long-term local style learning: silently remember how Keshav texts each person (<1ms local write, 0 network calls)
+        final String peerName = buildName(sender);
+        for (int i = 0; i < messages.size(); i++) {
+            MessageObject m = messages.get(i);
+            if (m != null && m.messageOwner != null && (m.isOut() || m.messageOwner.out)) {
+                String outTxt = m.messageOwner.message;
+                if (!TextUtils.isEmpty(outTxt)) {
+                    observeOutgoingSample(dialogId, peerName, outTxt);
+                }
+            }
+        }
+
+        if (!isEnabled() || !isInsideSchedule()) {
             return;
         }
 
@@ -400,9 +583,10 @@ public final class QuizGramAutoReply {
         }
 
         final String incomingText = candidate.messageOwner.message.trim();
-        final String senderName = buildName(sender);
+        final String senderName = peerName;
         final String username = sender.username != null ? sender.username : "";
         final String contactRule = findRuleForSender(senderName, username);
+        final String longTermProfile = isTalkLikeMe() ? getLongTermProfileForPrompt(dialogId) : "";
         final String styleSamples = isTalkLikeMe() ? collectMyStyleSamples(mc, dialogId) : "";
         final Context appCtx = ApplicationLoader.applicationContext;
         if (appCtx == null) {
@@ -422,7 +606,10 @@ public final class QuizGramAutoReply {
                 if (!TextUtils.isEmpty(contactRule)) {
                     sys.append("\n\nSPECIAL INSTRUCTION FOR ").append(senderName).append(": ").append(contactRule);
                 }
-                if (!TextUtils.isEmpty(styleSamples)) {
+                if (!TextUtils.isEmpty(longTermProfile)) {
+                    sys.append("\n\nLONG-TERM PERSONAL MEMORY (match Keshav's exact bond, tone, humor & language mix with ").append(senderName).append("):\n")
+                            .append(longTermProfile);
+                } else if (!TextUtils.isEmpty(styleSamples)) {
                     sys.append("\n\nTALK LIKE KESHAV: Mimic Keshav's exact texting tone, sentence length, language mix, and warmth based on these recent messages Keshav sent to this person (do NOT repeat them verbatim, just match the style):\n")
                             .append(styleSamples);
                 }
