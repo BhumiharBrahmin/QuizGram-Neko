@@ -47,7 +47,6 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final List<ConfigHelper.News> newsList = new ArrayList<>();
 
     private final int quizGramAiRow = rowId++;
-    private final int quizGramAutoReplyRow = rowId++;
     private final int quizGramBpscRow = rowId++;
     private final int quizGramApiRow = rowId++;
     private final int quizGramHideDmRow = rowId++;
@@ -56,6 +55,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final int quizGramEditTabsRow = rowId++;
     private final int quizGramTimerRow = rowId++;
     private final int quizGramNotebookRow = rowId++;
+    private final int quizGramCountdownRow = rowId++;
+    private final int quizGramFlashcardsRow = rowId++;
     private final int quizGramRecorderRow = rowId++;
     private final int quizGramPrivacyRow = rowId++;
     private final int quizGramVaultRow = rowId++;
@@ -94,12 +95,15 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         var logoContainer = new FrameLayout(context);
         var logoView = new ImageView(context);
 
-        for (var icon : LauncherIconController.LauncherIcon.values()) {
-            if (LauncherIconController.isEnabled(icon)) {
-                logoView.setImageDrawable(new LauncherIconDrawable(context, icon));
-                break;
+        logoView.setImageResource(R.drawable.quizgram_icon_fg);
+        logoView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        logoView.setClipToOutline(true);
+        logoView.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), AndroidUtilities.dp(22));
             }
-        }
+        });
         ScaleStateListAnimator.apply(logoContainer);
         logoContainer.setOnClickListener(v -> {
             presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
@@ -114,7 +118,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         titleView.setGravity(Gravity.CENTER);
         titleView.setSingleLine();
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        titleView.setText(LocaleController.getString(R.string.Nekogram));
+        titleView.setText("QuizGram");
         ThemeBind.textColor(titleView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 138.333f - 12, 0, 0));
 
@@ -172,8 +176,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
 
         items.add(UItem.asCustomShadow(topView, 200 - 12));
 
-        items.add(UItem.asButtonSubtext(quizGramAiRow, R.drawable.input_ai, "QuizGram AI · Student Study Hub", "PDF Notes · MCQs · Flashcards · Gemini, OpenAI, Meta").slug("quizgram_ai"));
-        items.add(UItem.asButtonSubtext(quizGramAutoReplyRow, R.drawable.msg_discussion, "AI Auto-Reply (Personal DMs)", tw.nekomimi.nekogram.quizgram.QuizGramAutoReply.getSummaryStatus()).slug("quizgram_auto_reply"));
+        items.add(UItem.asButtonSubtext(quizGramAiRow, R.drawable.input_ai, "QuizGram AI · Study Hub", "40+p PDF Notes · MCQs · Flashcards · Custom AI Engines").slug("quizgram_ai"));
         items.add(UItem.asButtonSubtext(quizGramBpscRow, R.drawable.msg_saved, "BPSC TRE 4.0 · TGT 9-10", "Integrated Offline Mock Tests, MCQs & 23 PDF Notes").slug("quizgram_bpsc"));
         items.add(UItem.asButtonSubtext(quizGramApiRow, R.drawable.msg_secret, "Telegram API ID / Hash Setup", tw.nekomimi.nekogram.quizgram.QuizGramConfig.hasValidApiCredentials() ? "Configured locally on device" : "Tap to enter your my.telegram.org keys").slug("quizgram_api"));
         items.add(UItem.asShadow("QuizGram · Created with dedication by Keshav Singh · Built for Students"));
@@ -189,6 +192,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asButtonSubtext(quizGramEditTabsRow, R.drawable.msg_edit, "Rename Top Folder Tabs", "Edit names of All Chats or any folder tab").slug("quizgram_edit_tabs"));
         items.add(UItem.asButtonSubtext(quizGramTimerRow, R.drawable.msg_autodelete, "Study Focus Timer (Pomodoro)", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getStudyStatusSummary(getParentActivity())).slug("quizgram_timer"));
         items.add(UItem.asButtonSubtext(quizGramNotebookRow, R.drawable.msg_saved, "Revision Notebook", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getSavedNotesCount(getParentActivity()) + " saved notes · Export PDF anytime").slug("quizgram_notebook"));
+        items.add(UItem.asButtonSubtext(quizGramCountdownRow, R.drawable.msg_autodelete, "Exam Countdown", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getExamCountdownLabel(getParentActivity()).isEmpty() ? "Tap to set target exam date" : tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getExamCountdownLabel(getParentActivity())).slug("quizgram_countdown"));
+        items.add(UItem.asButtonSubtext(quizGramFlashcardsRow, R.drawable.msg_fave, "Active Recall Flashcards", "Flip-to-reveal cards from your saved ★ notes").slug("quizgram_flashcards"));
         items.add(UItem.asButtonSubtext(quizGramRecorderRow, R.drawable.msg_calls, tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.isRecording() ? "Stop Audio Recording (● REC)" : "Record Lecture / Call Audio", "Saves .m4a directly to Downloads/").slug("quizgram_recorder"));
         items.add(UItem.asButtonSubtext(quizGramPrivacyRow, R.drawable.msg_secret, "Ghost Mode & Privacy (AyuGram)", tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.getSummaryStatus()).slug("quizgram_privacy"));
         items.add(UItem.asButtonSubtext(quizGramVaultRow, R.drawable.msg_delete, "Deleted Messages Vault", tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.getDeletedCount() + " saved deleted messages · Export PDF").slug("quizgram_vault"));
@@ -236,8 +241,6 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         var id = item.id;
         if (id == quizGramAiRow) {
             presentFragment(new tw.nekomimi.nekogram.quizgram.QuizGramAiActivity());
-        } else if (id == quizGramAutoReplyRow) {
-            presentFragment(new tw.nekomimi.nekogram.quizgram.QuizGramCommandPanelActivity());
         } else if (id == quizGramBpscRow) {
             presentFragment(new tw.nekomimi.nekogram.quizgram.QuizGramBpscActivity());
         } else if (id == quizGramApiRow) {
@@ -258,6 +261,10 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showPomodoroDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramNotebookRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showNotebookDialog(this);
+        } else if (id == quizGramCountdownRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showExamCountdownDialog(this, () -> listView.adapter.update(true));
+        } else if (id == quizGramFlashcardsRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showFlashcardsDialog(this);
         } else if (id == quizGramPrivacyRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.showPrivacyHubDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramVaultRow) {

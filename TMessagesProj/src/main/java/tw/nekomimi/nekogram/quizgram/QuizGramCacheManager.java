@@ -29,7 +29,7 @@ public final class QuizGramCacheManager {
     private static final String TAG = "QuizGramCacheManager";
     private static final long BYTES_PER_MB = 1024L * 1024L;
     private static final long TRIM_TARGET_PERCENT = 85L;
-    private static final long CHECK_INTERVAL_SECONDS = 60L;
+    private static final long CHECK_INTERVAL_SECONDS = 180L;
 
     private static final AtomicBoolean started = new AtomicBoolean(false);
     private static final AtomicBoolean cleaning = new AtomicBoolean(false);
@@ -60,7 +60,7 @@ public final class QuizGramCacheManager {
             } catch (Throwable t) {
                 Log.w(TAG, "Cache enforcement failed", t);
             }
-        }, 12L, CHECK_INTERVAL_SECONDS, TimeUnit.SECONDS);
+        }, 45L, CHECK_INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
 
     public static void cleanNowAsync(Context context, Runnable onDone) {

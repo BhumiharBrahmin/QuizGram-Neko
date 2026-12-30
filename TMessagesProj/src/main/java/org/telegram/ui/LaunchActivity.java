@@ -567,11 +567,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.closeOtherAppActivities, this);
 
         currentConnectionState = ConnectionsManager.getInstance(currentAccount).getConnectionState();
-        if (tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isFreshReconnect()) {
+        if (tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isFreshReconnect()
+                && currentConnectionState == ConnectionsManager.ConnectionStateWaitingForNetwork) {
             try {
                 ConnectionsManager cm = ConnectionsManager.getInstance(currentAccount);
                 cm.resumeNetworkMaybe();
-                cm.checkConnection();
             } catch (Throwable ignored) {
             }
         }

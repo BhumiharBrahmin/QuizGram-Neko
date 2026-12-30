@@ -3169,6 +3169,35 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         ActionBarMenu menu = actionBar.createMenu();
         menu.setTranslationX(-dp(5));
         if (!onlySelect && searchString == null && folderId == 0 && communityId == 0) {
+            final android.widget.TextView qgTimerPill = new android.widget.TextView(getParentActivity());
+            qgTimerPill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            qgTimerPill.setTypeface(AndroidUtilities.bold());
+            qgTimerPill.setGravity(Gravity.CENTER);
+            qgTimerPill.setSingleLine(true);
+            qgTimerPill.setPadding(dp(9), dp(4), dp(9), dp(4));
+            final Runnable qgUpdateTimerPill = () -> {
+                boolean running = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning();
+                qgTimerPill.setText(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getTimerShortLabel());
+                int bgColor = running ? 0x2610B981 : Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultIcon), 0.12f);
+                int fgColor = running ? 0xFF10B981 : getThemedColor(Theme.key_actionBarDefaultIcon);
+                qgTimerPill.setTextColor(fgColor);
+                qgTimerPill.setBackground(Theme.createRoundRectDrawable(dp(12), bgColor));
+            };
+            qgUpdateTimerPill.run();
+            qgTimerPill.setOnClickListener(v -> tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showPomodoroDialog(DialogsActivity.this, qgUpdateTimerPill));
+            qgTimerPill.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {
+                    tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.addTimerListener(qgUpdateTimerPill);
+                    qgUpdateTimerPill.run();
+                }
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                    tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.removeTimerListener(qgUpdateTimerPill);
+                }
+            });
+            menu.addView(qgTimerPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 28, Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
+
             final ActionBarMenuItem qgKillItem = menu.addItem(-92, R.drawable.msg_cancel);
             qgKillItem.setContentDescription("Kill Switch (Fresh Close)");
             qgKillItem.setOnClickListener(v -> tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.killSwitchCloseApp(getParentActivity()));

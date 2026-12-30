@@ -124,38 +124,70 @@ public class QuizGramAiActivity extends BaseFragment {
         toolRow.setOrientation(LinearLayout.HORIZONTAL);
         toolRow.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(2), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
 
-        // Highlighted 1-tap BPSC TRE 4.0 integrated offline app chip
+        int accentBg = Theme.getColor(Theme.key_featuredStickers_addButton);
+        int accentFg = Color.WHITE;
+        int softBg = Theme.getColor(Theme.key_windowBackgroundGray);
+        int softFg = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4);
+        int softBorder = Theme.getColor(Theme.key_divider);
+
+        // Integrated BPSC TRE 4.0 offline app chip
         TextView bpscChip = new TextView(context);
         bpscChip.setText("BPSC 4.0");
         bpscChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
         bpscChip.setTypeface(AndroidUtilities.bold());
-        bpscChip.setTextColor(Color.WHITE);
-        bpscChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
-        bpscChip.setBackground(makeCardBackground(0xFF7C3AED, 14, 0));
+        bpscChip.setTextColor(accentFg);
+        bpscChip.setPadding(AndroidUtilities.dp(11), AndroidUtilities.dp(5), AndroidUtilities.dp(11), AndroidUtilities.dp(5));
+        bpscChip.setBackground(makeCardBackground(accentBg, 14, 0));
         bpscChip.setOnClickListener(v -> presentFragment(new QuizGramBpscActivity()));
         toolRow.addView(bpscChip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
 
-        // Highlighted 1-tap 40+ Page Notes PDF generator chip
+        // 40+ Page Notes PDF generator chip
         TextView notes40Chip = new TextView(context);
-        notes40Chip.setText("40+p Notes PDF");
+        notes40Chip.setText("40+p PDF");
         notes40Chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
         notes40Chip.setTypeface(AndroidUtilities.bold());
-        notes40Chip.setTextColor(Color.WHITE);
-        notes40Chip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
-        notes40Chip.setBackground(makeCardBackground(0xFF2B6CB0, 14, 0));
+        notes40Chip.setTextColor(accentFg);
+        notes40Chip.setPadding(AndroidUtilities.dp(11), AndroidUtilities.dp(5), AndroidUtilities.dp(11), AndroidUtilities.dp(5));
+        notes40Chip.setBackground(makeCardBackground(accentBg, 14, 0));
         notes40Chip.setOnClickListener(v -> startSeamless40PageNotes(context, inputField.getText().toString().trim()));
         toolRow.addView(notes40Chip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
 
-        // 1-tap Pomodoro Focus Timer chip
+        // Pomodoro Focus Timer chip
         TextView timerChip = new TextView(context);
-        timerChip.setText("Focus Timer");
+        timerChip.setText("Timer");
         timerChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
         timerChip.setTypeface(AndroidUtilities.bold());
-        timerChip.setTextColor(Color.WHITE);
-        timerChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
-        timerChip.setBackground(makeCardBackground(0xFF0F766E, 14, 0));
+        timerChip.setTextColor(softFg);
+        timerChip.setPadding(AndroidUtilities.dp(11), AndroidUtilities.dp(5), AndroidUtilities.dp(11), AndroidUtilities.dp(5));
+        timerChip.setBackground(makeCardBackground(softBg, 14, softBorder));
         timerChip.setOnClickListener(v -> QuizGramStudyHub.showPomodoroDialog(QuizGramAiActivity.this, null));
         toolRow.addView(timerChip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
+
+        // Exam Countdown chip
+        TextView cdChip = new TextView(context);
+        String cdShort = QuizGramStudyHub.getExamCountdownShort(context);
+        cdChip.setText(cdShort.isEmpty() ? "Countdown" : cdShort);
+        cdChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+        cdChip.setTypeface(AndroidUtilities.bold());
+        cdChip.setTextColor(softFg);
+        cdChip.setPadding(AndroidUtilities.dp(11), AndroidUtilities.dp(5), AndroidUtilities.dp(11), AndroidUtilities.dp(5));
+        cdChip.setBackground(makeCardBackground(softBg, 14, softBorder));
+        cdChip.setOnClickListener(v -> QuizGramStudyHub.showExamCountdownDialog(QuizGramAiActivity.this, () -> {
+            String nextCd = QuizGramStudyHub.getExamCountdownShort(context);
+            cdChip.setText(nextCd.isEmpty() ? "Countdown" : nextCd);
+        }));
+        toolRow.addView(cdChip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
+
+        // Interactive Active Recall Flashcards chip
+        TextView deckChip = new TextView(context);
+        deckChip.setText("Flashcard Deck");
+        deckChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+        deckChip.setTypeface(AndroidUtilities.bold());
+        deckChip.setTextColor(softFg);
+        deckChip.setPadding(AndroidUtilities.dp(11), AndroidUtilities.dp(5), AndroidUtilities.dp(11), AndroidUtilities.dp(5));
+        deckChip.setBackground(makeCardBackground(softBg, 14, softBorder));
+        deckChip.setOnClickListener(v -> QuizGramStudyHub.showFlashcardsDialog(QuizGramAiActivity.this));
+        toolRow.addView(deckChip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
 
         // 1-tap Revision Notebook chip
         TextView nbChip = new TextView(context);

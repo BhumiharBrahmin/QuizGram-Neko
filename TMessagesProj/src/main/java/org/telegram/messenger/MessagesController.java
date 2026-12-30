@@ -20244,12 +20244,6 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
         getNotificationCenter().postNotificationName(NotificationCenter.didReceiveNewMessages, dialogId, messages, scheduled, mode);
-        if (!scheduled && mode == 0) {
-            try {
-                tw.nekomimi.nekogram.quizgram.QuizGramAutoReply.onNewMessages(this, currentAccount, dialogId, messages);
-            } catch (Throwable ignored) {
-            }
-        }
 
         if (lastMessage == null || scheduled) {
             return false;
