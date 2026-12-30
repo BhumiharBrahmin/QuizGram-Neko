@@ -73,7 +73,7 @@ public class QuizGramAiActivity extends BaseFragment {
                 } else if (id == MENU_PDF) {
                     exportFullTranscriptPdf(context);
                 } else if (id == MENU_KEYS) {
-                    QuizGramConfig.showAiKeysDialog(QuizGramAiActivity.this, () -> refreshEmptyStatus(context));
+                    QuizGramAiEngines.showEnginesManagerDialog(QuizGramAiActivity.this, () -> refreshEmptyStatus(context));
                 } else if (id == MENU_CLEAR) {
                     clearChat(context);
                 }

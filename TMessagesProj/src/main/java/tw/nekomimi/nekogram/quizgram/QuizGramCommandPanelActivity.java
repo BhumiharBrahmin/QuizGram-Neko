@@ -1,7 +1,6 @@
 package tw.nekomimi.nekogram.quizgram;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.GradientDrawable;
@@ -16,7 +15,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -31,22 +29,25 @@ import org.telegram.ui.Components.LayoutHelper;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Interactive, memory-backed AI Command Panel created for Keshav Singh.
- * Understands natural Hindi, Hinglish, and English commands + emotional tone,
- * executes Auto-Reply / Ghost Mode / Rules / Schedule changes immediately,
- * and remembers context across restarts.
+ * Works BOTH offline (instant local Hindi/Hinglish/English brain — never stuck!)
+ * AND online via Gemini (Primary) + any enabled Custom AI Engine.
  */
 public class QuizGramCommandPanelActivity extends BaseFragment {
 
+    private static final int MENU_ENGINES = 3;
     private static final int MENU_SETTINGS = 1;
     private static final int MENU_CLEAR_MEMORY = 2;
 
     private static final String CMD_SYSTEM_PROMPT =
             "You are Keshav Singh's smart, empathetic, personal AI controller inside QuizGram. "
             + "You understand Hindi, Hinglish, and English — including Keshav's emotions, mood, and intentions. "
-            + "Respond ONLY with a valid raw JSON object (no markdown fences, no extra text outside JSON) using this schema:\n"
+            + "Respond ONLY with a valid raw JSON object (no markdown fences) using this schema:\n"
             + "{\n"
             + "  \"reply\": \"Warm, concise, natural reply to Keshav in his language confirming what you understood & did\",\n"
             + "  \"actions\": {\n"
@@ -63,8 +64,11 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
             + "    \"addRule\": {\"who\": \"name or @username\", \"rule\": \"how to talk to them\"} (omit if none),\n"
             + "    \"clearRules\": true (omit unless asked to clear all rules)\n"
             + "  }\n"
-            + "}\n"
-            + "If Keshav is just chatting or asking status, omit actions you don't need and answer warmly using the current state and memory.";
+            + "}";
+
+    private static final Pattern RULE_KO_BOL = Pattern.compile("(?i)^([a-z0-9_@]+)\\s+ko\\s+(?:bol(?:\\s+dena)?|bata(?:\\s+dena)?|keh(?:\\s+dena)?|reply\\s+kar(?:\\s+dena)?)\\s+(.+)$");
+    private static final Pattern RULE_SE_BAAT = Pattern.compile("(?i)^([a-z0-9_@]+)\\s+se\\s+(.+?)\\s+(?:baat|talk).*$");
+    private static final Pattern RULE_TELL = Pattern.compile("(?i)^tell\\s+([a-z0-9_@]+)\\s+(.+)$");
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "QuizGram-CmdPanel");
@@ -85,25 +89,28 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
         actionBar.setTitle("AI Command Panel");
-        actionBar.setSubtitle("Smart Memory · By Keshav Singh");
+        actionBar.setSubtitle("Offline Brain + Gemini · Keshav Singh");
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
                     finishFragment();
+                } else if (id == MENU_ENGINES) {
+                    QuizGramAiEngines.showEnginesManagerDialog(QuizGramCommandPanelActivity.this, () -> refreshStatusBar(context));
                 } else if (id == MENU_SETTINGS) {
-                    QuizGramAutoReply.showSettingsDialog(QuizGramCommandPanelActivity.this, () -> refreshStatusBar());
+                    QuizGramAutoReply.showSettingsDialog(QuizGramCommandPanelActivity.this, () -> refreshStatusBar(context));
                 } else if (id == MENU_CLEAR_MEMORY) {
                     QuizGramAutoReply.clearCommandMemory();
                     chatContainer.removeAllViews();
                     addBotBubble(context, "Memory saaf kar di hai bhai! Ab batao kya karna hai?");
-                    refreshStatusBar();
+                    refreshStatusBar(context);
                 }
             }
         });
 
         ActionBarMenu menu = actionBar.createMenu();
-        menu.addItem(MENU_SETTINGS, R.drawable.msg_settings).setContentDescription("Classic Settings");
+        menu.addItem(MENU_ENGINES, R.drawable.input_ai).setContentDescription("AI Engines");
+        menu.addItem(MENU_SETTINGS, R.drawable.msg_settings).setContentDescription("Auto-Reply Settings");
         menu.addItem(MENU_CLEAR_MEMORY, R.drawable.msg_delete).setContentDescription("Clear Memory");
 
         LinearLayout root = new LinearLayout(context);
@@ -111,17 +118,15 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
         fragmentView = root;
 
-        // Live state bar
         liveStatusView = new TextView(context);
         liveStatusView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
         liveStatusView.setTypeface(AndroidUtilities.bold());
         liveStatusView.setGravity(Gravity.CENTER);
         liveStatusView.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
         liveStatusView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-        refreshStatusBar();
+        refreshStatusBar(context);
         root.addView(liveStatusView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        // Quick 1-tap command chips
         HorizontalScrollView chipScroll = new HorizontalScrollView(context);
         chipScroll.setHorizontalScrollBarEnabled(false);
         chipScroll.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
@@ -130,9 +135,10 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         chipRow.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(2), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
 
         String[][] quickCmds = {
-                {"Auto-Reply ON", "auto reply on"},
-                {"Auto-Reply OFF", "auto reply off"},
-                {"Talk Like Me", "meri tarah baat karna on karo"},
+                {"Auto ON", "auto reply on"},
+                {"Auto OFF", "auto reply off"},
+                {"Talk Like Me", "meri tarah baat karo"},
+                {"Engines", "engines"},
                 {"Ghost ON", "ghost on"},
                 {"Ghost OFF", "ghost off"},
                 {"Memory", "memory"},
@@ -157,7 +163,6 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         div.setBackgroundColor(Theme.getColor(Theme.key_divider));
         root.addView(div, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1));
 
-        // Conversation area with persistent memory
         scrollView = new ScrollView(context);
         scrollView.setFillViewport(true);
         chatContainer = new LinearLayout(context);
@@ -172,7 +177,6 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         bottomDiv.setBackgroundColor(Theme.getColor(Theme.key_divider));
         root.addView(bottomDiv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1));
 
-        // Composer
         LinearLayout composer = new LinearLayout(context);
         composer.setOrientation(LinearLayout.HORIZONTAL);
         composer.setGravity(Gravity.BOTTOM);
@@ -180,7 +184,7 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         composer.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
 
         inputField = new EditText(context);
-        inputField.setHint("Batao kya karna hai (Hindi / Hinglish / English)...");
+        inputField.setHint("Batao kya karna hai (offline bhi kaam karega)...");
         inputField.setHintTextColor(Theme.getColor(Theme.key_chat_messagePanelHint));
         inputField.setTextColor(Theme.getColor(Theme.key_chat_messagePanelText));
         inputField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
@@ -221,13 +225,13 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         JSONArray mem = QuizGramAutoReply.getCommandMemory();
         if (mem.length() == 0) {
             addBotBubble(context,
-                    "Namaste Keshav! Main aapka smart AI Command Panel hoon.\n"
-                    + "Mujhse apni bhasha me baat karein — jaise:\n"
-                    + "• \"Main 2 ghante padhne ja raha hoon, auto reply on kar do aur sabko pyar se batana\"\n"
-                    + "• \"Rahul ko mazak me bolna ki raat 9 baje call karunga\"\n"
+                    "Namaste Keshav! Main bina API ke bhi offline smart commands samajh leta hoon (aur Gemini/custom engine hone par aur smart ho jata hoon).\n\n"
+                    + "Try karein:\n"
+                    + "• \"Main padhne ja raha hoon, auto reply on kar do\"\n"
+                    + "• \"Rahul ko bol dena raat 9 baje call karunga\"\n"
                     + "• \"Meri tarah baat karo\"\n"
-                    + "• \"Ab main aa gaya, band kar do\"\n"
-                    + "• \"Ghost mode on\"");
+                    + "• \"Ghost on\" / \"Ghost off\"\n"
+                    + "• \"Engines\" (Gemini primary + custom AI add karein)");
             return;
         }
         for (int i = 0; i < mem.length(); i++) {
@@ -246,13 +250,13 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         scrollToBottom();
     }
 
-    private void refreshStatusBar() {
+    private void refreshStatusBar(Context ctx) {
         if (liveStatusView == null) return;
-        String ar = QuizGramAutoReply.isEnabled() ? "● AUTO-REPLY ON" : "○ Auto-Reply OFF";
+        String ar = QuizGramAutoReply.isEnabled() ? "● AUTO ON" : "○ Auto OFF";
         String tone = QuizGramAutoReply.isTalkLikeMe() ? "Talk Like Me" : "Assistant";
-        String ghost = QuizGramPrivacy.isGhostMode() ? " · GHOST ON" : "";
-        int rules = QuizGramAutoReply.getRulesCount();
-        liveStatusView.setText(ar + " · " + tone + ghost + " · Rules: " + rules);
+        String ghost = QuizGramPrivacy.isGhostMode() ? " · GHOST" : "";
+        int eng = QuizGramAiEngines.countEnabledWithKeys(ctx);
+        liveStatusView.setText(ar + " · " + tone + ghost + " · AI: " + eng + " · Rules: " + QuizGramAutoReply.getRulesCount());
         liveStatusView.setTextColor(QuizGramAutoReply.isEnabled() ? 0xFF0F766E : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
     }
 
@@ -260,19 +264,46 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         addUserBubble(context, rawText);
         QuizGramAutoReply.appendCommandMemory("user", rawText);
 
-        // Instant <10ms local fast-path for simple commands
-        String lower = rawText.trim().toLowerCase(Locale.US);
-        String fastReply = tryLocalFastPath(context, lower);
-        if (fastReply != null) {
-            addBotBubble(context, fastReply);
-            QuizGramAutoReply.appendCommandMemory("assistant", fastReply);
-            refreshStatusBar();
+        // 1. Instant <10ms offline smart engine (works even with ZERO API keys or bad internet!)
+        String localReply = tryLocalSmartEngine(context, rawText);
+        if (localReply != null) {
+            addBotBubble(context, localReply);
+            QuizGramAutoReply.appendCommandMemory("assistant", localReply);
+            refreshStatusBar(context);
             scrollToBottom();
             return;
         }
 
-        final TextView thinking = addBotBubble(context, "Samajh raha hoon...");
+        // 2. If NO enabled AI engine has a key, respond immediately offline (never hang!)
+        if (QuizGramAiEngines.countEnabledWithKeys(context) == 0) {
+            String offlineMsg = "Abhi koi AI engine key active nahi hai, isliye main offline mode me hoon.\n"
+                    + "Phir bhi aap ye commands turant bol sakte ho:\n"
+                    + "• \"auto reply on\" / \"band kar do\"\n"
+                    + "• \"rahul ko bol dena 9 baje milenge\"\n"
+                    + "• \"meri tarah baat karo\" / \"pyar se\" / \"mazak me\"\n"
+                    + "• \"ghost on\" / \"raat 10 se 7\" / \"memory\" / \"status\"\n"
+                    + "Ya upar AI icon दबाकर Gemini / Groq / DeepSeek add karein!";
+            addBotBubble(context, offlineMsg);
+            QuizGramAutoReply.appendCommandMemory("assistant", offlineMsg);
+            refreshStatusBar(context);
+            scrollToBottom();
+            return;
+        }
+
+        // 3. Online AI call with strict 10-second timeout fallback (NEVER stuck on "Samajh raha hoon...")
+        final TextView thinking = addBotBubble(context, "Thinking...");
+        final AtomicBoolean resolved = new AtomicBoolean(false);
         scrollToBottom();
+
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!isDestroyed && resolved.compareAndSet(false, true)) {
+                String timeoutMsg = "AI API se time par jawab nahi aaya (shayad key ya model me dikkat hai).\n"
+                        + "Aap 'Engines' chip dabakar Gemini model (`gemini-2.5-flash`) ya custom AI (Groq/OpenRouter/DeepSeek) check kar sakte hain — aur offline commands turant chalte hain!";
+                thinking.setText(timeoutMsg);
+                QuizGramAutoReply.appendCommandMemory("assistant", timeoutMsg);
+                scrollToBottom();
+            }
+        }, 10500L);
 
         final Context appCtx = context.getApplicationContext();
         final String stateSummary = QuizGramAutoReply.getLiveStateSummaryForAi();
@@ -298,64 +329,184 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
                 String raw = QuizGramAiClient.askBestAvailableSync(appCtx, CMD_SYSTEM_PROMPT, prompt.toString());
                 String jsonStr = extractJsonObject(raw);
                 JSONObject obj = new JSONObject(jsonStr);
-                String replyText = obj.optString("reply", "Ho gaya bhai!");
+                String replyText = obj.optString("reply", raw.trim());
                 JSONObject actions = obj.optJSONObject("actions");
 
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (isDestroyed) return;
+                    if (isDestroyed || !resolved.compareAndSet(false, true)) return;
                     String actionBadge = applyActions(actions);
                     String finalMsg = TextUtils.isEmpty(actionBadge) ? replyText : (replyText + "\n\n" + actionBadge);
                     thinking.setText(finalMsg);
                     QuizGramAutoReply.appendCommandMemory("assistant", finalMsg);
-                    refreshStatusBar();
+                    refreshStatusBar(context);
                     scrollToBottom();
                 });
             } catch (Throwable t) {
-                String err = t.getMessage() != null ? t.getMessage() : "API error";
+                final String err = t.getMessage() != null ? t.getMessage() : "API error";
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (isDestroyed) return;
-                    thinking.setText("Error: " + err + "\n(Tip: Check AI API key via gear icon above, or use quick chips like 'auto reply on' / 'ghost on'.)");
-                    thinking.setTextColor(0xFFD32F2F);
+                    if (isDestroyed || !resolved.compareAndSet(false, true)) return;
+                    String fallback = "API error (" + err + ").\n"
+                            + "Chinta mat karo, offline commands bina API ke bhi chalte hain! Upar 'Engines' se Gemini/custom API check ya toggle kar lo.";
+                    thinking.setText(fallback);
+                    QuizGramAutoReply.appendCommandMemory("assistant", fallback);
                     scrollToBottom();
                 });
             }
         });
     }
 
-    private String tryLocalFastPath(Context context, String lower) {
-        if (lower.equals("auto reply on") || lower.equals("on") || lower.equals("start")) {
-            if (QuizGramConfig.countConfiguredAiProviders(context) == 0) {
-                return "Pehle upar gear icon se kam se kam 1 AI API key (Gemini / OpenAI / Meta) add kar do bhai!";
-            }
-            QuizGramAutoReply.setEnabled(true);
-            return "Auto-Reply ON kar diya hai bhai! Ab jab aap offline honge, main aapke hisaab se jawab dunga.";
+    private String tryLocalSmartEngine(Context context, String raw) {
+        String text = raw.trim();
+        String lower = text.toLowerCase(Locale.US);
+
+        // 1. Direct menu actions
+        if (lower.equals("engines") || lower.equals("api") || lower.equals("chatbot")) {
+            QuizGramAiEngines.showEnginesManagerDialog(QuizGramCommandPanelActivity.this, () -> refreshStatusBar(context));
+            return "AI Engines Manager khol diya hai (Gemini Primary + custom AI add/ON/OFF karein).";
         }
-        if (lower.equals("auto reply off") || lower.equals("off") || lower.equals("stop") || lower.equals("band")) {
-            QuizGramAutoReply.setEnabled(false);
-            return "Auto-Reply band kar diya hai bhai. Welcome back!";
+        if (lower.equals("memory") || lower.contains("memory dikhao") || lower.contains("kya yaad")) {
+            return "Long-Term Personal Memory (Local):\n\n" + QuizGramAutoReply.getAllLongTermMemoryText();
         }
-        if (lower.equals("ghost on")) {
-            QuizGramPrivacy.setGhostMode(true);
-            return "Ghost Mode ON ho gaya (read, typing, online, story view sab hidden).";
+        if (lower.equals("rules") || lower.contains("rules dikhao")) {
+            return "Saved Per-Person Rules:\n" + QuizGramAutoReply.getRulesSummary();
         }
-        if (lower.equals("ghost off")) {
-            QuizGramPrivacy.setGhostMode(false);
-            return "Ghost Mode OFF kar diya hai.";
+        if (lower.equals("clear rules") || lower.contains("rules hata")) {
+            QuizGramAutoReply.clearAllRules();
+            return "Saare contact rules clear kar diye hain.";
         }
-        if (lower.equals("memory") || lower.equals("memory dikhao")) {
-            return "Long-Term Personal Memory (Local on device):\n\n" + QuizGramAutoReply.getAllLongTermMemoryText();
+        if (lower.equals("clear memory") || lower.contains("memory saaf")) {
+            QuizGramAutoReply.clearCommandMemory();
+            return "Command panel memory saaf kar di hai.";
         }
-        if (lower.equals("status")) {
+        if (lower.equals("status") || lower.contains("haal")) {
             return "Live Status:\n"
                     + "• Auto-Reply: " + (QuizGramAutoReply.isEnabled() ? "ON" : "OFF") + "\n"
                     + "• Mode: " + (QuizGramAutoReply.isTalkLikeMe() ? "Talk Like Me" : "Assistant") + "\n"
                     + "• Mood: " + QuizGramAutoReply.getMood() + "\n"
-                    + "• Long-Term Profiles: " + QuizGramAutoReply.getLongTermProfilesCount()
-                    + " (" + QuizGramAutoReply.getGlobalSamplesCount() + " style lines)\n"
+                    + "• Active AI Engines: " + QuizGramAiEngines.countEnabledWithKeys(context) + "\n"
+                    + "• Long-Term Profiles: " + QuizGramAutoReply.getLongTermProfilesCount() + "\n"
                     + "• Schedule: " + QuizGramAutoReply.getScheduleLabel() + "\n"
                     + "• Ghost Mode: " + (QuizGramPrivacy.isGhostMode() ? "ON" : "OFF") + "\n"
-                    + "• Contact Rules: " + QuizGramAutoReply.getRulesSummary();
+                    + "• Rules: " + QuizGramAutoReply.getRulesSummary();
         }
+        if (lower.equals("help") || lower.contains("madad") || lower.contains("kya kar sakte")) {
+            return "Main offline bhi ye sab kar sakta hoon:\n"
+                    + "• \"auto reply on\" / \"band kar do\" / \"padhne ja raha hoon\"\n"
+                    + "• \"rahul ko bol dena raat 9 baje call karunga\"\n"
+                    + "• \"priya se pyar se baat karna\"\n"
+                    + "• \"meri tarah baat karo\"\n"
+                    + "• \"ghost on\" / \"ghost off\"\n"
+                    + "• \"raat 10 se 7\" / \"subah 8 se 8\" / \"hamesha\"\n"
+                    + "• \"engines\" / \"memory\" / \"rules\" / \"status\"";
+        }
+
+        // 2. Per-person rule patterns ("rahul ko bol dena ...", "priya se ... baat karna", "tell aman ...")
+        Matcher m1 = RULE_KO_BOL.matcher(text);
+        if (m1.matches()) {
+            String who = m1.group(1);
+            String rule = m1.group(2);
+            QuizGramAutoReply.addOrUpdateRule(who, rule);
+            return "Samajh gaya bhai! '" + who + "' ke liye rule save kar diya:\n→ " + rule;
+        }
+        Matcher m2 = RULE_SE_BAAT.matcher(text);
+        if (m2.matches()) {
+            String who = m2.group(1);
+            String tone = m2.group(2);
+            QuizGramAutoReply.addOrUpdateRule(who, "Talk " + tone);
+            return "Done bhai! '" + who + "' se ab '" + tone + "' tone me baat hogi.";
+        }
+        Matcher m3 = RULE_TELL.matcher(text);
+        if (m3.matches()) {
+            String who = m3.group(1);
+            String rule = m3.group(2);
+            QuizGramAutoReply.addOrUpdateRule(who, rule);
+            return "Got it! Saved rule for " + who + ":\n→ " + rule;
+        }
+
+        // 3. Compound action detection (works in natural Hindi/Hinglish!)
+        StringBuilder actionsDone = new StringBuilder();
+        boolean matched = false;
+
+        if (lower.contains("ghost on") || lower.contains("chhup ja") || lower.contains("hide online")) {
+            QuizGramPrivacy.setGhostMode(true);
+            actionsDone.append("✓ Ghost Mode: ON\n");
+            matched = true;
+        } else if (lower.contains("ghost off") || lower.contains("normal mode")) {
+            QuizGramPrivacy.setGhostMode(false);
+            actionsDone.append("✓ Ghost Mode: OFF\n");
+            matched = true;
+        }
+
+        if (lower.contains("auto reply off") || lower.equals("off") || lower.equals("stop") || lower.contains("band kar") || lower.contains("aa gaya") || lower.contains("wapas aa")) {
+            QuizGramAutoReply.setEnabled(false);
+            actionsDone.append("✓ Auto-Reply: OFF\n");
+            matched = true;
+        } else if (lower.contains("auto reply on") || lower.equals("on") || lower.equals("start") || lower.contains("chalu kar")
+                || lower.contains("padhne ja") || lower.contains("sone ja") || lower.contains("bahar ja") || lower.contains("busy hoon")) {
+            QuizGramAutoReply.setEnabled(true);
+            if (text.length() > 16 && (lower.contains("padhne") || lower.contains("sone") || lower.contains("bahar") || lower.contains("busy"))) {
+                QuizGramAutoReply.setPersona("Keshav Singh is currently away/busy (" + text + "). Reply politely & naturally in 1-2 short sentences in the sender's language.");
+                actionsDone.append("✓ Instructions saved\n");
+            }
+            actionsDone.append("✓ Auto-Reply: ON\n");
+            matched = true;
+        }
+
+        if (lower.contains("meri tarah") || lower.contains("apni tarah") || lower.contains("talk like me")) {
+            QuizGramAutoReply.setTalkLikeMe(true);
+            actionsDone.append("✓ Talk Like Me: ON\n");
+            matched = true;
+        }
+
+        if (lower.contains("mazak") || lower.contains("masti") || lower.contains("funny")) {
+            QuizGramAutoReply.setMood("funny, playful, casual");
+            actionsDone.append("✓ Mood: funny & playful\n");
+            matched = true;
+        } else if (lower.contains("pyar se") || lower.contains("warm") || lower.contains("sweet") || lower.contains("caring")) {
+            QuizGramAutoReply.setMood("warm, caring, polite");
+            actionsDone.append("✓ Mood: warm & caring\n");
+            matched = true;
+        } else if (lower.contains("serious") || lower.contains("formal")) {
+            QuizGramAutoReply.setMood("calm, respectful, concise");
+            actionsDone.append("✓ Mood: serious & polite\n");
+            matched = true;
+        } else if (lower.contains("flirt")) {
+            QuizGramAutoReply.setMood("playful, charming, respectful");
+            actionsDone.append("✓ Mood: playful & charming\n");
+            matched = true;
+        }
+
+        if (lower.contains("raat") || lower.contains("night")) {
+            QuizGramAutoReply.setSchedule(22, 7);
+            actionsDone.append("✓ Schedule: 22:00 → 07:00\n");
+            matched = true;
+        } else if (lower.contains("hamesha") || lower.contains("always")) {
+            QuizGramAutoReply.setSchedule(-1, -1);
+            actionsDone.append("✓ Schedule: Always while ON\n");
+            matched = true;
+        }
+
+        if (matched) {
+            return "Samajh gaya Keshav! Ye changes turant kar diye hain:\n" + actionsDone.toString().trim();
+        }
+
+        // 4. Instant warm offline greetings / emotions
+        if (lower.equals("hi") || lower.equals("hello") || lower.equals("hey") || lower.equals("namaste") || lower.equals("hlo")) {
+            return "Namaste Keshav! Batao aaj kya set karna hai — Auto-Reply, kisi friend ke liye rule, Ghost Mode, ya AI Engines?";
+        }
+        if (lower.contains("kaise ho") || lower.contains("kya haal")) {
+            return "Main ekdum fit aur ready hoon bhai! Tum batao, padhai kaisi chal rahi hai?";
+        }
+        if (lower.contains("thanks") || lower.contains("thank you") || lower.contains("shukriya")) {
+            return "Are koi baat nahi bhai! Hamesha ready hoon.";
+        }
+        if (lower.contains("thak gaya") || lower.contains("tired") || lower.contains("sad") || lower.contains("dukhi")) {
+            return "Thoda break le lo bhai, paani piyo aur relax karo. Chaho to 'auto reply on' bol do — main DMs sambhal leta hoon!";
+        }
+        if (lower.equals("bye") || lower.contains("good night")) {
+            return "Take care bhai! Padhai aur neend dono zaroori hain. Zaroorat ho to 'auto reply on' kar dena!";
+        }
+
         return null;
     }
 

@@ -121,9 +121,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int INDEX_CALLS = 4;
     private static final int INDEX_PROFILE = 5;
     private static final int INDEX_AI = 6;
+    private static final int INDEX_CMD = 7;
 
     /** The tabs left to right: News before Chats, Contacts after it (only one of the two is shown). */
-    private static final int[] TABS_ORDER = {INDEX_NEWS, INDEX_CHATS, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_AI, INDEX_PROFILE};
+    private static final int[] TABS_ORDER = {INDEX_NEWS, INDEX_CHATS, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_AI, INDEX_CMD, INDEX_PROFILE};
 
     private int indexToPosition(int index) {
         switch (index) {
@@ -132,7 +133,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             case INDEX_CONTACTS: return positionNewsOrContacts();
             case INDEX_SETTINGS:
             case INDEX_CALLS: return POSITION_CALLS_OR_SETTINGS;
-            case INDEX_AI: return -1;
+            case INDEX_AI:
+            case INDEX_CMD: return -1;
             default: return POSITION_PROFILE;
         }
     }
@@ -377,22 +379,31 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView = new MainTabsLayout(context, resourceProvider);
         tabsView.setClipChildren(false);
         tabsView.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4));
-        tabsView.setMaxWidth(dp(376 + DialogsActivity.MAIN_TABS_MARGIN * 2));
+        tabsView.setMaxWidth(dp(424 + DialogsActivity.MAIN_TABS_MARGIN * 2));
 
-        tabs = new GlassTabView[INDEX_AI + 1];
+        tabs = new GlassTabView[INDEX_CMD + 1];
         tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CHATS, R.string.MainTabsChats);
         tabs[INDEX_NEWS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.NEWS, R.string.NewsTitle);
         tabs[INDEX_CONTACTS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CONTACTS, R.string.MainTabsContacts);
         tabs[INDEX_SETTINGS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.SETTINGS, R.string.Settings);
         tabs[INDEX_CALLS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CALLS, R.string.MainTabsCalls);
         tabs[INDEX_AI] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.AI, R.string.QuizGramAiTab);
+        tabs[INDEX_CMD] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.AI, R.string.QuizGramCmdTab);
         tabs[INDEX_PROFILE] = GlassTabView.createAvatar(context, resourceProvider, currentAccount, R.string.MainTabsProfile);
         tabs[INDEX_CHATS].setOnLongClickListener(this::openFoldersSelector);
         tabs[INDEX_NEWS].setOnLongClickListener(this::openNewsSettings);
         tabs[INDEX_CONTACTS].setOnLongClickListener(this::openContactsSelector);
         tabs[INDEX_CALLS].setOnLongClickListener(this::openCallsSelector);
         tabs[INDEX_AI].setOnLongClickListener(v -> {
-            tw.nekomimi.nekogram.quizgram.QuizGramConfig.showAiKeysDialog(this, null);
+            tw.nekomimi.nekogram.quizgram.QuizGramAiEngines.showEnginesManagerDialog(this, null);
+            return true;
+        });
+        tabs[INDEX_CMD].setOnLongClickListener(v -> {
+            boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramAutoReply.isEnabled();
+            tw.nekomimi.nekogram.quizgram.QuizGramAutoReply.setEnabled(next);
+            android.widget.Toast.makeText(getParentActivity(),
+                    next ? "AI Auto-Reply: ON" : "AI Auto-Reply: OFF",
+                    android.widget.Toast.LENGTH_SHORT).show();
             return true;
         });
         tabs[INDEX_PROFILE].setOnLongClickListener(this::openAccountSelector);
@@ -402,6 +413,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.addTabToIgnoreClick(tabs[INDEX_CONTACTS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CALLS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_AI]);
+        tabsView.addTabToIgnoreClick(tabs[INDEX_CMD]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_PROFILE]);
 
         for (final int index : TABS_ORDER) {
@@ -410,6 +422,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabs[index].setOnClickListener(v -> {
                 if (index == INDEX_AI) {
                     presentFragment(new tw.nekomimi.nekogram.quizgram.QuizGramAiActivity());
+                    return;
+                }
+                if (index == INDEX_CMD) {
+                    presentFragment(new tw.nekomimi.nekogram.quizgram.QuizGramCommandPanelActivity());
                     return;
                 }
                 if (viewPager.isManualScrolling() || viewPager.isTouch()) {

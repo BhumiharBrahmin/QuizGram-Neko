@@ -129,41 +129,68 @@ public class QuizGramAiClient {
     }
 
     /**
-     * Synchronous helper for background multi-part study notes generation.
-     * Tries Gemini first, then OpenAI, then Meta — whichever API key is configured.
+     * Synchronous helper for background notes & AI command panel.
+     * Priority: 1. Gemini (Primary, auto-fallback gemini-2.5-flash -> gemini-2.0-flash)
+     *           2. All enabled Custom AI Engines (Groq, OpenRouter, DeepSeek, etc.)
+     *           3. Enabled OpenAI
+     *           4. Enabled Meta
      */
     public static String askBestAvailableSync(Context context, String customSystemPrompt, String userPrompt) throws Exception {
         String sys = TextUtils.isEmpty(customSystemPrompt) ? SYSTEM_PROMPT : customSystemPrompt;
         Exception lastErr = null;
 
+        // 1. Gemini Primary
         String gKey = QuizGramConfig.getGeminiKey(context);
-        if (!TextUtils.isEmpty(gKey)) {
-            try {
-                return callGemini(gKey, QuizGramConfig.getGeminiModel(context), userPrompt, sys);
-            } catch (Exception e) {
-                lastErr = e;
+        if (QuizGramAiEngines.isGeminiEnabled(context) && !TextUtils.isEmpty(gKey)) {
+            String cfgModel = QuizGramConfig.getGeminiModel(context);
+            String[] geminiCandidates = {"gemini-helium".equalsIgnoreCase(cfgModel) ? "gemini-2.5-flash" : cfgModel, "gemini-2.5-flash", "gemini-2.0-flash"};
+            for (int i = 0; i < geminiCandidates.length; i++) {
+                String candidate = geminiCandidates[i];
+                if (i > 0 && candidate.equalsIgnoreCase(geminiCandidates[0])) continue;
+                try {
+                    return callGemini(gKey, candidate, userPrompt, sys);
+                } catch (Exception e) {
+                    lastErr = e;
+                }
             }
         }
+
+        // 2. Enabled Custom AI Engines (Groq, DeepSeek, OpenRouter, Together, Mistral, Custom)
+        for (QuizGramAiEngines.Engine e : QuizGramAiEngines.getCustomEngines(context)) {
+            if (!e.enabled || TextUtils.isEmpty(e.apiKey) || TextUtils.isEmpty(e.endpoint)) {
+                continue;
+            }
+            try {
+                return callOpenAiCompatible(e.endpoint, e.apiKey, e.model, userPrompt, sys);
+            } catch (Exception ex) {
+                lastErr = ex;
+            }
+        }
+
+        // 3. Enabled OpenAI
         String oKey = QuizGramConfig.getOpenAiKey(context);
-        if (!TextUtils.isEmpty(oKey)) {
+        if (QuizGramAiEngines.isOpenAiEnabled(context) && !TextUtils.isEmpty(oKey)) {
             try {
                 return callOpenAiCompatible(QuizGramConfig.getOpenAiEndpoint(context), oKey, QuizGramConfig.getOpenAiModel(context), userPrompt, sys);
             } catch (Exception e) {
                 lastErr = e;
             }
         }
+
+        // 4. Enabled Meta
         String mKey = QuizGramConfig.getMetaKey(context);
-        if (!TextUtils.isEmpty(mKey)) {
+        if (QuizGramAiEngines.isMetaEnabled(context) && !TextUtils.isEmpty(mKey)) {
             try {
                 return callOpenAiCompatible(QuizGramConfig.getMetaEndpoint(context), mKey, QuizGramConfig.getMetaModel(context), userPrompt, sys);
             } catch (Exception e) {
                 lastErr = e;
             }
         }
+
         if (lastErr != null) {
             throw lastErr;
         }
-        throw new Exception("No AI API key configured. Tap Settings icon in QuizGram AI to add Gemini, OpenAI, or Meta key.");
+        throw new Exception("No enabled AI engine has a valid key. Tap Engines to add Gemini or a custom AI API.");
     }
 
     private static String callGemini(String apiKey, String rawModel, String prompt) throws Exception {

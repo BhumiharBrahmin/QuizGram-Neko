@@ -54,7 +54,7 @@ public class QuizGramConfig {
     public static final int MODE_OPENAI = 2;
     public static final int MODE_META = 3;
 
-    public static final String DEFAULT_GEMINI_MODEL = "gemini-helium";
+    public static final String DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
     public static final String DEFAULT_OPENAI_ENDPOINT = "https://api.openai.com/v1/chat/completions";
     public static final String DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
     public static final String DEFAULT_META_ENDPOINT = "https://api.meta.ai/v1/chat/completions";
