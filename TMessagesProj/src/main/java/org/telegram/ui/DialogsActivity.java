@@ -3182,6 +3182,34 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 int fgColor = running ? 0xFF10B981 : getThemedColor(Theme.key_actionBarDefaultIcon);
                 qgTimerPill.setTextColor(fgColor);
                 qgTimerPill.setBackground(Theme.createRoundRectDrawable(dp(12), bgColor));
+                // Live Exam Countdown directly in Home header subtitle (when connected)
+                try {
+                    if (actionBar != null && tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.hasExamCountdown(getParentActivity())) {
+                        int st = ConnectionsManager.getInstance(currentAccount).getConnectionState();
+                        if (st == ConnectionsManager.ConnectionStateConnected) {
+                            String cd = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getLiveCountdownHeader(getParentActivity());
+                            if (!cd.isEmpty()) {
+                                actionBar.setSubtitle(cd);
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                // Apply subtle tablet horizontal margin layout mode cleanly
+                try {
+                    int hp = dp(tw.nekomimi.nekogram.quizgram.QuizGramConfig.getLayoutHorizontalPaddingDp(getParentActivity()));
+                    if (listView != null && listView.getPaddingLeft() != hp) {
+                        listView.setPadding(hp, listView.getPaddingTop(), hp, listView.getPaddingBottom());
+                    }
+                } catch (Throwable ignored) {
+                }
+            };
+            final Runnable[] qgCountdownTick = new Runnable[1];
+            qgCountdownTick[0] = () -> {
+                qgUpdateTimerPill.run();
+                if (qgTimerPill.isAttachedToWindow()) {
+                    AndroidUtilities.runOnUIThread(qgCountdownTick[0], 1000L);
+                }
             };
             qgUpdateTimerPill.run();
             qgTimerPill.setOnClickListener(v -> tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showPomodoroDialog(DialogsActivity.this, qgUpdateTimerPill));
@@ -3190,10 +3218,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 public void onViewAttachedToWindow(View v) {
                     tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.addTimerListener(qgUpdateTimerPill);
                     qgUpdateTimerPill.run();
+                    if (tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.hasExamCountdown(getParentActivity())) {
+                        AndroidUtilities.runOnUIThread(qgCountdownTick[0], 1000L);
+                    }
                 }
                 @Override
                 public void onViewDetachedFromWindow(View v) {
                     tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.removeTimerListener(qgUpdateTimerPill);
+                    AndroidUtilities.cancelRunOnUIThread(qgCountdownTick[0]);
                 }
             });
             menu.addView(qgTimerPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 28, Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
@@ -11296,14 +11328,28 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @NonNull
     private ArrayList<TLRPC.Dialog> filterHiddenPersonalDialogs(MessagesController messagesController, ArrayList<TLRPC.Dialog> source) {
-        if (source == null || !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHidePersonalChats(getParentActivity())) {
-            return source != null ? source : new ArrayList<>();
+        if (source == null) {
+            return new ArrayList<>();
+        }
+        boolean focusActive = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning();
+        boolean hideDm = tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHidePersonalChats(getParentActivity());
+        if (!focusActive && !hideDm) {
+            return source;
         }
         long myId = AccountInstance.getInstance(currentAccount).getUserConfig().getClientUserId();
+        java.util.Set<Long> focusAllowed = focusActive
+                ? tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getFocusAllowedDialogIds(getParentActivity())
+                : null;
         ArrayList<TLRPC.Dialog> filtered = new ArrayList<>(source.size());
         for (int i = 0, n = source.size(); i < n; i++) {
             TLRPC.Dialog dialog = source.get(i);
             if (dialog == null) continue;
+            if (focusActive) {
+                if (dialog.id == myId || (focusAllowed != null && focusAllowed.contains(dialog.id))) {
+                    filtered.add(dialog);
+                }
+                continue;
+            }
             if (dialog instanceof TLRPC.TL_dialogFolder || dialog.id < 0 || dialog.id == myId) {
                 filtered.add(dialog);
                 continue;
@@ -13797,6 +13843,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         });
         io.add(R.drawable.msg_secret, "Privacy Hub (AyuGram)", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.showPrivacyHubDialog(DialogsActivity.this, null));
+        io.add(R.drawable.msg_autodelete, "Exam Countdown", () ->
+                tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showExamCountdownDialog(DialogsActivity.this, () -> {
+                    if (actionBar != null && !tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.hasExamCountdown(getParentActivity())) {
+                        actionBar.setSubtitle(null);
+                    }
+                }));
+        io.add(R.drawable.msg_groups, "Focus Allowed Chats", () ->
+                tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showFocusAllowedChatsDialog(DialogsActivity.this, currentAccount, null));
+        io.add(R.drawable.msg_customize, "Tablet & App Layout", () ->
+                tw.nekomimi.nekogram.quizgram.QuizGramConfig.showAppLayoutDialog(DialogsActivity.this, null));
         io.add(R.drawable.msg_edit, "Edit Bottom Tabs", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramConfig.showBottomTabsEditorDialog(DialogsActivity.this, null));
         io.add(R.drawable.msg_cancel, "Kill Switch (Fresh Close)", () ->

@@ -8,6 +8,7 @@ import android.os.CountDownTimer;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -16,7 +17,13 @@ import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -26,18 +33,20 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Student productivity toolkit created by Keshav Singh:
- * - Pomodoro Focus Timer (25 / 50 min) with live Home header callback
- * - Daily Study Streak & Minutes Counter
- * - Exam Target Countdown (custom exam name + target date)
+ * Student focus & productivity hub created by Keshav Singh:
+ * - Pomodoro Focus Timer (25 / 50 min) with live Home header ticker
+ * - True Focus Mode whitelist: hides ALL DMs and non-selected groups while timer runs,
+ *   restoring everything automatically when timer ends or stops
+ * - Live Exam Countdown (Days HH:MM:SS) displayed directly in the Home header
  * - Active Recall Flashcards deck from saved Revision Notebook notes
- * - Saved Revision Notebook with 1-tap PDF Export
  */
 public final class QuizGramStudyHub {
 
@@ -49,6 +58,7 @@ public final class QuizGramStudyHub {
     private static final String KEY_TOTAL_SESSIONS = "total_sessions";
     private static final String KEY_EXAM_NAME = "exam_name";
     private static final String KEY_EXAM_TARGET_MS = "exam_target_ms";
+    private static final String KEY_FOCUS_ALLOWED_IDS = "focus_allowed_dialog_ids";
 
     private static CountDownTimer activeTimer;
     private static boolean timerRunning = false;
@@ -89,6 +99,19 @@ public final class QuizGramStudyHub {
         });
     }
 
+    private static void reloadAllDialogs() {
+        AndroidUtilities.runOnUIThread(() -> {
+            for (int acc = 0; acc < UserConfig.MAX_ACCOUNT_COUNT; acc++) {
+                try {
+                    if (UserConfig.getInstance(acc).isClientActivated()) {
+                        NotificationCenter.getInstance(acc).postNotificationName(NotificationCenter.dialogsNeedReload);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
     public static boolean isTimerRunning() {
         return timerRunning;
     }
@@ -101,6 +124,129 @@ public final class QuizGramStudyHub {
         return String.format(Locale.US, "%02d:%02d", s / 60L, s % 60L);
     }
 
+    // ---- Focus Mode Chat Whitelist ----
+
+    public static Set<Long> getFocusAllowedDialogIds(Context ctx) {
+        Set<Long> out = new HashSet<>();
+        if (ctx == null) return out;
+        String raw = prefs(ctx).getString(KEY_FOCUS_ALLOWED_IDS, "");
+        if (raw == null || raw.trim().isEmpty()) return out;
+        for (String part : raw.split(",")) {
+            try {
+                out.add(Long.parseLong(part.trim()));
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
+    public static void setFocusAllowedDialogIds(Context ctx, Set<Long> ids) {
+        if (ctx == null) return;
+        StringBuilder sb = new StringBuilder();
+        if (ids != null) {
+            for (Long id : ids) {
+                if (id == null) continue;
+                if (sb.length() > 0) sb.append(',');
+                sb.append(id);
+            }
+        }
+        prefs(ctx).edit().putString(KEY_FOCUS_ALLOWED_IDS, sb.toString()).apply();
+        if (timerRunning) {
+            reloadAllDialogs();
+        }
+    }
+
+    public static String getFocusAllowedSummary(Context ctx) {
+        Set<Long> ids = getFocusAllowedDialogIds(ctx);
+        if (ids.isEmpty()) return "None selected (Saved Messages only during Focus)";
+        return ids.size() + " study chat" + (ids.size() == 1 ? "" : "s") + " allowed during Focus";
+    }
+
+    public static void showFocusAllowedChatsDialog(BaseFragment fragment, int currentAccount, Runnable onDone) {
+        if (fragment == null) return;
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+
+        MessagesController mc = AccountInstance.getInstance(currentAccount).getMessagesController();
+        long myId = AccountInstance.getInstance(currentAccount).getUserConfig().getClientUserId();
+        ArrayList<TLRPC.Dialog> dialogs = mc.getDialogs(0);
+        Set<Long> selected = getFocusAllowedDialogIds(activity);
+
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(8), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
+        scroll.addView(list);
+
+        TextView hint = new TextView(activity);
+        hint.setText("Only selected chats & Saved Messages stay visible while Focus Timer is running. Everything else hides automatically and returns when the timer ends.");
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        hint.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        hint.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), AndroidUtilities.dp(10));
+        list.addView(hint);
+
+        int shown = 0;
+        if (dialogs != null) {
+            for (int i = 0; i < dialogs.size(); i++) {
+                TLRPC.Dialog d = dialogs.get(i);
+                if (d == null || d instanceof TLRPC.TL_dialogFolder || d.id == myId) continue;
+                String title;
+                String tag;
+                if (d.id < 0) {
+                    TLRPC.Chat chat = mc.getChat(-d.id);
+                    if (chat == null) continue;
+                    title = chat.title != null ? chat.title : "Group";
+                    tag = chat.broadcast ? "Channel" : "Group";
+                } else if (DialogObject.isUserDialog(d.id)) {
+                    TLRPC.User u = mc.getUser(d.id);
+                    if (u == null || !u.bot) continue; // Only show bots/groups/channels, never personal DMs
+                    title = u.first_name != null ? u.first_name : "Bot";
+                    tag = "Bot";
+                } else {
+                    continue;
+                }
+                final long dialogId = d.id;
+                CheckBox cb = new CheckBox(activity);
+                cb.setText(title + "  (" + tag + ")");
+                cb.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
+                cb.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+                cb.setChecked(selected.contains(dialogId));
+                cb.setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(8), AndroidUtilities.dp(6), AndroidUtilities.dp(8));
+                cb.setOnCheckedChangeListener((btn, isChecked) -> {
+                    if (isChecked) selected.add(dialogId);
+                    else selected.remove(dialogId);
+                });
+                list.addView(cb, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                shown++;
+                if (shown >= 80) break;
+            }
+        }
+
+        if (shown == 0) {
+            TextView empty = new TextView(activity);
+            empty.setText("No groups, channels, or quiz bots found yet.");
+            empty.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+            empty.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(12), AndroidUtilities.dp(4), AndroidUtilities.dp(12));
+            list.addView(empty);
+        }
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Focus Mode · Allowed Chats");
+        builder.setView(scroll);
+        builder.setPositiveButton("Save", (d, w) -> {
+            setFocusAllowedDialogIds(activity, selected);
+            Toast.makeText(activity, "Saved: " + selected.size() + " allowed chats", Toast.LENGTH_SHORT).show();
+            if (onDone != null) onDone.run();
+        });
+        builder.setNeutralButton("Clear All", (d, w) -> {
+            setFocusAllowedDialogIds(activity, new HashSet<>());
+            Toast.makeText(activity, "Focus whitelist cleared", Toast.LENGTH_SHORT).show();
+            if (onDone != null) onDone.run();
+        });
+        builder.setNegativeButton("Cancel", null);
+        fragment.showDialog(builder.create());
+    }
+
     public static String getStudyStatusSummary(Context ctx) {
         if (ctx == null) return "Start a focus session";
         SharedPreferences p = prefs(ctx);
@@ -108,11 +254,7 @@ public final class QuizGramStudyHub {
         int mins = todayKey().equals(p.getString(KEY_LAST_STUDY_DATE, "")) ? p.getInt(KEY_TODAY_MINUTES, 0) : 0;
         if (timerRunning) {
             long s = remainingMs / 1000L;
-            return String.format(Locale.US, "Running %02d:%02d · Today: %d min · Streak: %dd", s / 60L, s % 60L, mins, streak);
-        }
-        String cd = getExamCountdownShort(ctx);
-        if (!cd.isEmpty()) {
-            return String.format(Locale.US, "Today: %d min · Streak: %dd · %s", mins, streak, cd);
+            return String.format(Locale.US, "Focus ON %02d:%02d · Today %dm · Streak %dd", s / 60L, s % 60L, mins, streak);
         }
         return String.format(Locale.US, "Today: %d min · Streak: %d days", mins, streak);
     }
@@ -121,6 +263,7 @@ public final class QuizGramStudyHub {
         if (fragment == null) return;
         Activity activity = fragment.getParentActivity();
         if (activity == null) return;
+        final int account = fragment.getCurrentAccount();
 
         SharedPreferences p = prefs(activity);
         int streak = p.getInt(KEY_STREAK_DAYS, 0);
@@ -130,19 +273,19 @@ public final class QuizGramStudyHub {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(12), AndroidUtilities.dp(24), AndroidUtilities.dp(12));
+        box.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(12), AndroidUtilities.dp(24), AndroidUtilities.dp(10));
 
         TextView stats = new TextView(activity);
-        stats.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        stats.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
         stats.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         stats.setGravity(Gravity.CENTER);
-        stats.setText("Today: " + todayMins + " min  ·  Streak: " + streak + " days  ·  Sessions: " + sessions);
+        stats.setText("Today: " + todayMins + "m  ·  Streak: " + streak + "d  ·  Sessions: " + sessions);
         box.addView(stats, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
 
         TextView clock = new TextView(activity);
-        clock.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 36f);
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 38f);
         clock.setTypeface(AndroidUtilities.bold());
-        clock.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+        clock.setTextColor(timerRunning ? 0xFF10B981 : Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
         clock.setGravity(Gravity.CENTER);
         if (timerRunning) {
             long s = remainingMs / 1000L;
@@ -152,42 +295,57 @@ public final class QuizGramStudyHub {
         }
         box.addView(clock, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
 
-        String cd = getExamCountdownLabel(activity);
-        if (!cd.isEmpty()) {
+        String liveCd = getLiveCountdownHeader(activity);
+        if (!liveCd.isEmpty()) {
             TextView cdView = new TextView(activity);
             cdView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
             cdView.setTypeface(AndroidUtilities.bold());
             cdView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
             cdView.setGravity(Gravity.CENTER);
-            cdView.setText(cd);
-            box.addView(cdView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+            cdView.setText(liveCd);
+            box.addView(cdView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
         }
 
+        TextView allowedBtn = new TextView(activity);
+        allowedBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+        allowedBtn.setTypeface(AndroidUtilities.bold());
+        allowedBtn.setGravity(Gravity.CENTER);
+        allowedBtn.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+        allowedBtn.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(9), AndroidUtilities.dp(14), AndroidUtilities.dp(9));
+        allowedBtn.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), Theme.getColor(Theme.key_windowBackgroundGray)));
+        allowedBtn.setText("Allowed Chats: " + getFocusAllowedDialogIds(activity).size() + " selected");
+        allowedBtn.setOnClickListener(v -> showFocusAllowedChatsDialog(fragment, account, () -> {
+            allowedBtn.setText("Allowed Chats: " + getFocusAllowedDialogIds(activity).size() + " selected");
+            if (onUpdated != null) onUpdated.run();
+        }));
+        box.addView(allowedBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 6));
+
         TextView hint = new TextView(activity);
-        hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
         hint.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         hint.setGravity(Gravity.CENTER);
-        hint.setText("Tip: Turn on 'Hide Personal Chats' during focus sessions for zero distractions.");
-        box.addView(hint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        hint.setText("During Focus Mode, all DMs & other groups hide automatically until the timer ends.");
+        box.addView(hint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
 
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle("Study Focus Timer · Keshav Singh");
+        builder.setTitle("Focus Mode");
         builder.setView(box);
 
         if (timerRunning) {
-            builder.setPositiveButton("Stop Timer", (d, w) -> {
+            builder.setPositiveButton("Stop Focus", (d, w) -> {
                 stopTimer();
-                Toast.makeText(activity, "Focus timer stopped.", Toast.LENGTH_SHORT).show();
+                reloadAllDialogs();
+                Toast.makeText(activity, "Focus Mode OFF — all chats restored", Toast.LENGTH_SHORT).show();
                 if (onUpdated != null) onUpdated.run();
             });
         } else {
             builder.setPositiveButton("Start 25 min", (d, w) -> {
                 startTimer(activity, 25, onUpdated);
-                Toast.makeText(activity, "25-min Focus Session started!", Toast.LENGTH_SHORT).show();
+                Toast.makeText(activity, "Focus Mode ON (25 min) — distractions hidden", Toast.LENGTH_SHORT).show();
             });
             builder.setNeutralButton("Start 50 min", (d, w) -> {
                 startTimer(activity, 50, onUpdated);
-                Toast.makeText(activity, "50-min Deep Study started!", Toast.LENGTH_SHORT).show();
+                Toast.makeText(activity, "Focus Mode ON (50 min) — distractions hidden", Toast.LENGTH_SHORT).show();
             });
         }
         builder.setNegativeButton("Close", null);
@@ -212,11 +370,13 @@ public final class QuizGramStudyHub {
                 remainingMs = 0L;
                 recordCompletedSession(appCtx, minutes);
                 notifyTimerListeners();
-                Toast.makeText(appCtx, "Great job! " + minutes + "-min study session completed!", Toast.LENGTH_LONG).show();
+                reloadAllDialogs();
+                Toast.makeText(appCtx, "Session complete (" + minutes + " min)! All chats restored.", Toast.LENGTH_LONG).show();
                 if (onUpdated != null) onUpdated.run();
             }
         }.start();
         notifyTimerListeners();
+        reloadAllDialogs();
         if (onUpdated != null) onUpdated.run();
     }
 
@@ -247,7 +407,28 @@ public final class QuizGramStudyHub {
                 .apply();
     }
 
-    // ---- Exam Countdown ----
+    // ---- Live Exam Countdown (Days HH:MM:SS) ----
+
+    public static boolean hasExamCountdown(Context ctx) {
+        return ctx != null && prefs(ctx).getLong(KEY_EXAM_TARGET_MS, 0L) > 0L;
+    }
+
+    public static String getLiveCountdownHeader(Context ctx) {
+        if (ctx == null) return "";
+        long target = prefs(ctx).getLong(KEY_EXAM_TARGET_MS, 0L);
+        if (target <= 0L) return "";
+        String name = prefs(ctx).getString(KEY_EXAM_NAME, "Exam");
+        long diff = target - System.currentTimeMillis();
+        if (diff <= 0L) {
+            return name + " · Completed";
+        }
+        long totalSec = diff / 1000L;
+        long days = totalSec / 86400L;
+        long hours = (totalSec % 86400L) / 3600L;
+        long mins = (totalSec % 3600L) / 60L;
+        long secs = totalSec % 60L;
+        return String.format(Locale.US, "%s · %dd %02d:%02d:%02d", name, days, hours, mins, secs);
+    }
 
     public static String getExamCountdownShort(Context ctx) {
         if (ctx == null) return "";
@@ -256,7 +437,7 @@ public final class QuizGramStudyHub {
         String name = prefs(ctx).getString(KEY_EXAM_NAME, "Exam");
         long diffDays = TimeUnit.MILLISECONDS.toDays(target - System.currentTimeMillis());
         if (diffDays < 0) return name + ": Done";
-        if (diffDays == 0) return name + ": Today!";
+        if (diffDays == 0) return name + ": Today";
         return name + ": " + diffDays + "d left";
     }
 
@@ -264,12 +445,8 @@ public final class QuizGramStudyHub {
         if (ctx == null) return "";
         long target = prefs(ctx).getLong(KEY_EXAM_TARGET_MS, 0L);
         if (target <= 0L) return "";
-        String name = prefs(ctx).getString(KEY_EXAM_NAME, "Exam");
         String dateStr = new SimpleDateFormat("dd MMM yyyy", Locale.US).format(new Date(target));
-        long diffDays = TimeUnit.MILLISECONDS.toDays(target - System.currentTimeMillis());
-        if (diffDays < 0) return name + " (" + dateStr + ") completed";
-        if (diffDays == 0) return "🎯 " + name + " is TODAY! Best of luck!";
-        return "🎯 " + name + " in " + diffDays + " days (" + dateStr + ")";
+        return getLiveCountdownHeader(ctx) + " (" + dateStr + ")";
     }
 
     public static void showExamCountdownDialog(BaseFragment fragment, Runnable onUpdated) {
@@ -288,7 +465,7 @@ public final class QuizGramStudyHub {
         TextView label = new TextView(activity);
         label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
         label.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-        label.setText(currentTarget > 0 ? getExamCountdownLabel(activity) : "Set your target exam date to track days left every day.");
+        label.setText(currentTarget > 0 ? getExamCountdownLabel(activity) : "Set your target exam date to show a live countdown right on the Home screen.");
         box.addView(label, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
 
         EditText nameInput = new EditText(activity);
@@ -314,12 +491,13 @@ public final class QuizGramStudyHub {
             }
             DatePickerDialog dp = new DatePickerDialog(activity, (view, year, month, dayOfMonth) -> {
                 Calendar target = Calendar.getInstance();
-                target.set(year, month, dayOfMonth, 23, 59, 59);
+                target.set(year, month, dayOfMonth, 9, 0, 0);
                 p.edit()
                         .putString(KEY_EXAM_NAME, finalName)
                         .putLong(KEY_EXAM_TARGET_MS, target.getTimeInMillis())
                         .apply();
-                Toast.makeText(activity, getExamCountdownLabel(activity), Toast.LENGTH_LONG).show();
+                notifyTimerListeners();
+                Toast.makeText(activity, getLiveCountdownHeader(activity), Toast.LENGTH_LONG).show();
                 if (onUpdated != null) onUpdated.run();
             }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH));
             dp.show();
@@ -327,7 +505,8 @@ public final class QuizGramStudyHub {
         if (currentTarget > 0L) {
             builder.setNeutralButton("Clear", (d, w) -> {
                 p.edit().remove(KEY_EXAM_TARGET_MS).apply();
-                Toast.makeText(activity, "Countdown cleared.", Toast.LENGTH_SHORT).show();
+                notifyTimerListeners();
+                Toast.makeText(activity, "Countdown cleared", Toast.LENGTH_SHORT).show();
                 if (onUpdated != null) onUpdated.run();
             });
         }
@@ -378,8 +557,8 @@ public final class QuizGramStudyHub {
 
         if (cards.isEmpty()) {
             AlertDialog.Builder empty = new AlertDialog.Builder(activity);
-            empty.setTitle("Flashcards (Active Recall)");
-            empty.setMessage("No flashcards yet.\nTap ★ Save on any answer in QuizGram AI to automatically turn it into a quick revision flashcard!");
+            empty.setTitle("Flashcards");
+            empty.setMessage("No flashcards saved yet.\nTap Save on any answer in QuizGram AI to build your personal revision deck.");
             empty.setPositiveButton("OK", null);
             fragment.showDialog(empty.create());
             return;
@@ -420,7 +599,7 @@ public final class QuizGramStudyHub {
             JSONObject obj = cards.get(index[0]);
             progress.setText("Card " + (index[0] + 1) + " of " + cards.size() + "  ·  " + obj.optString("d", ""));
             if (!revealed[0]) {
-                cardText.setText("TOPIC / QUESTION:\n\n" + obj.optString("t", "Study Note"));
+                cardText.setText("QUESTION / TOPIC\n\n" + obj.optString("t", "Study Note"));
                 cardText.setTypeface(AndroidUtilities.bold());
                 tapHint.setText("Tap card to reveal answer");
             } else {
@@ -437,10 +616,10 @@ public final class QuizGramStudyHub {
         });
 
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle("Flashcards · Active Recall");
+        builder.setTitle("Flashcards");
         builder.setView(container);
-        builder.setPositiveButton("Next →", null);
-        builder.setNeutralButton("← Prev", null);
+        builder.setPositiveButton("Next", null);
+        builder.setNeutralButton("Prev", null);
         builder.setNegativeButton("Close", null);
 
         AlertDialog dialog = builder.create();
@@ -475,7 +654,7 @@ public final class QuizGramStudyHub {
             count = arr.length();
             for (int i = arr.length() - 1; i >= 0; i--) {
                 JSONObject obj = arr.getJSONObject(i);
-                fullText.append("★ ").append(obj.optString("t", "Note"))
+                fullText.append("• ").append(obj.optString("t", "Note"))
                         .append("  (").append(obj.optString("d", "")).append(")\n")
                         .append(obj.optString("c", "")).append("\n\n----------------------------------\n\n");
             }
@@ -489,7 +668,7 @@ public final class QuizGramStudyHub {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
         tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         tv.setTextIsSelectable(true);
-        tv.setText(count == 0 ? "No saved revision notes yet.\nTap ★ Save on any AI answer in QuizGram AI to keep it here for quick revision!" : fullText.toString());
+        tv.setText(count == 0 ? "No saved revision notes yet.\nSave any answer from QuizGram AI to keep it here for quick revision." : fullText.toString());
         scroll.addView(tv);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
@@ -512,7 +691,7 @@ public final class QuizGramStudyHub {
             });
             builder.setNeutralButton("Clear All", (d, w) -> {
                 prefs(activity).edit().putString(KEY_NOTES_JSON, "[]").apply();
-                Toast.makeText(activity, "Revision notebook cleared.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(activity, "Revision notebook cleared", Toast.LENGTH_SHORT).show();
             });
         }
         builder.setNegativeButton("Close", null);
