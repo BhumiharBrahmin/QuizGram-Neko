@@ -57,6 +57,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final int quizGramRecorderRow = rowId++;
     private final int quizGramPrivacyRow = rowId++;
     private final int quizGramVaultRow = rowId++;
+    private final int quizGramKillSwitchRow = rowId++;
     private final int generalRow = rowId++;
     private final int appearanceRow = rowId++;
     private final int chatRow = rowId++;
@@ -187,6 +188,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asButtonSubtext(quizGramRecorderRow, R.drawable.msg_calls, tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.isRecording() ? "Stop Audio Recording (● REC)" : "Record Lecture / Call Audio", "Saves .m4a directly to Downloads/").slug("quizgram_recorder"));
         items.add(UItem.asButtonSubtext(quizGramPrivacyRow, R.drawable.msg_secret, "Ghost Mode & Privacy (AyuGram)", tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.getSummaryStatus()).slug("quizgram_privacy"));
         items.add(UItem.asButtonSubtext(quizGramVaultRow, R.drawable.msg_delete, "Deleted Messages Vault", tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.getDeletedCount() + " saved deleted messages · Export PDF").slug("quizgram_vault"));
+        items.add(UItem.asButtonSubtext(quizGramKillSwitchRow, R.drawable.msg_cancel, "Kill Switch (Fresh Close)", "Closes app cleanly; next launch reconnects instantly").slug("quizgram_kill"));
         items.add(UItem.asShadow("Custom crafted by Keshav Singh · Fast, Clean & Ad-Free"));
 
         items.add(UItem.asButton(generalRow, R.drawable.msg_media, LocaleController.getString(R.string.General)).slug("general"));
@@ -252,6 +254,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.showPrivacyHubDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramVaultRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.showDeletedVaultDialog(this);
+        } else if (id == quizGramKillSwitchRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.killSwitchCloseApp(getParentActivity());
         } else if (id == quizGramRecorderRow) {
             android.app.Activity act = getParentActivity();
             if (tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.isRecording()) {

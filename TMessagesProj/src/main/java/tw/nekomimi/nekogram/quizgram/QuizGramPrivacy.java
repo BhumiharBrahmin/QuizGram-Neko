@@ -44,6 +44,8 @@ public final class QuizGramPrivacy {
     private static final String KEY_ALLOW_COPY_RESTRICTED = "allow_copy_restricted";
     private static final String KEY_HIDE_ADS = "hide_sponsored_ads";
     private static final String KEY_SAVE_DELETED = "save_deleted_messages";
+    private static final String KEY_ALLOW_SCREENSHOTS = "allow_screenshots_everywhere";
+    private static final String KEY_FRESH_RECONNECT = "fresh_reconnect_on_launch";
     private static final String KEY_DELETED_VAULT = "deleted_messages_vault_json";
 
     private static final int MAX_SAVED_DELETED = 200;
@@ -139,6 +141,44 @@ public final class QuizGramPrivacy {
         putBool(KEY_SAVE_DELETED, v);
     }
 
+    public static boolean isAllowScreenshots() {
+        SharedPreferences p = getPrefs();
+        return p == null || p.getBoolean(KEY_ALLOW_SCREENSHOTS, true);
+    }
+
+    public static void setAllowScreenshots(boolean v) {
+        putBool(KEY_ALLOW_SCREENSHOTS, v);
+    }
+
+    public static boolean isFreshReconnect() {
+        SharedPreferences p = getPrefs();
+        return p == null || p.getBoolean(KEY_FRESH_RECONNECT, true);
+    }
+
+    public static void setFreshReconnect(boolean v) {
+        putBool(KEY_FRESH_RECONNECT, v);
+    }
+
+    public static void killSwitchCloseApp(Activity activity) {
+        try {
+            if (QuizGramCallRecorder.isRecording()) {
+                QuizGramCallRecorder.stopRecording(activity);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (activity != null) {
+                activity.finishAffinity();
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            android.os.Process.killProcess(android.os.Process.myPid());
+        } catch (Throwable ignored) {
+            System.exit(0);
+        }
+    }
+
     private static void putBool(String key, boolean value) {
         SharedPreferences p = getPrefs();
         if (p != null) {
@@ -155,8 +195,9 @@ public final class QuizGramPrivacy {
         if (isAllowCopyRestricted()) active++;
         if (isHideAds()) active++;
         if (isSaveDeleted()) active++;
+        if (isAllowScreenshots()) active++;
         String ghost = isGhostMode() ? "GHOST ON" : "Ghost Off";
-        return ghost + " · " + active + "/7 active · Vault: " + getDeletedCount();
+        return ghost + " · " + active + "/8 active · Vault: " + getDeletedCount();
     }
 
     // ---- Anti-Delete Local Vault ----
@@ -323,8 +364,10 @@ public final class QuizGramPrivacy {
                 badge(isKeepOffline()) + "  Stay Offline (Hide Online Status)",
                 badge(isHideStoryViews()) + "  Hide Story Views (Anonymous View)",
                 badge(isAllowCopyRestricted()) + "  Allow Copy/Forward Restricted Chats",
+                badge(isAllowScreenshots()) + "  Allow Screenshots Everywhere (Secret Chats too)",
                 badge(isHideAds()) + "  Hide Sponsored Ads",
                 badge(isSaveDeleted()) + "  Anti-Delete (Save Deleted Messages)",
+                badge(isFreshReconnect()) + "  Fresh Reconnect on Cold Launch (Quiz Boost)",
                 "📂  Open Deleted Messages Vault (" + getDeletedCount() + ")",
                 badge(NekoConfig.hideStories) + "  Hide Stories Bar",
                 badge(NekoConfig.hideAllTab) + "  Hide 'All Chats' Folder Tab",
@@ -354,23 +397,29 @@ public final class QuizGramPrivacy {
                     setAllowCopyRestricted(!isAllowCopyRestricted());
                     break;
                 case 6:
-                    setHideAds(!isHideAds());
+                    setAllowScreenshots(!isAllowScreenshots());
                     break;
                 case 7:
-                    setSaveDeleted(!isSaveDeleted());
+                    setHideAds(!isHideAds());
                     break;
                 case 8:
+                    setSaveDeleted(!isSaveDeleted());
+                    break;
+                case 9:
+                    setFreshReconnect(!isFreshReconnect());
+                    break;
+                case 10:
                     showDeletedVaultDialog(fragment);
                     return;
-                case 9:
+                case 11:
                     NekoConfig.toggleHideStories();
                     NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(NotificationCenter.storiesUpdated);
                     break;
-                case 10:
+                case 12:
                     NekoConfig.toggleHideAllTab();
                     NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(NotificationCenter.dialogFiltersUpdated);
                     break;
-                case 11:
+                case 13:
                     NekoConfig.toggleDisableNumberRounding();
                     break;
             }
