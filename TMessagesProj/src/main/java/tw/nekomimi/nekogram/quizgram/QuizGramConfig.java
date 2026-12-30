@@ -734,7 +734,7 @@ public class QuizGramConfig {
 
     public static int[] getBottomTabsOrder(Context ctx) {
         if (ctx == null) return DEFAULT_BOTTOM_TABS_ORDER.clone();
-        String raw = prefs(ctx).getString(KEY_BOTTOM_TABS_ORDER, "");
+        String raw = getPrefs(ctx).getString(KEY_BOTTOM_TABS_ORDER, "");
         if (raw == null || raw.trim().isEmpty()) {
             return DEFAULT_BOTTOM_TABS_ORDER.clone();
         }
@@ -765,12 +765,12 @@ public class QuizGramConfig {
             if (i > 0) sb.append(',');
             sb.append(order[i]);
         }
-        prefs(ctx).edit().putString(KEY_BOTTOM_TABS_ORDER, sb.toString()).apply();
+        getPrefs(ctx).edit().putString(KEY_BOTTOM_TABS_ORDER, sb.toString()).apply();
     }
 
     public static boolean isBottomTabHidden(Context ctx, int index) {
         if (ctx == null || index == 0) return false; // Always keep Chats visible
-        String raw = prefs(ctx).getString(KEY_BOTTOM_TABS_HIDDEN, "");
+        String raw = getPrefs(ctx).getString(KEY_BOTTOM_TABS_HIDDEN, "");
         if (raw == null || raw.isEmpty()) return false;
         for (String part : raw.split(",")) {
             if (part.trim().equals(String.valueOf(index))) {
@@ -783,7 +783,7 @@ public class QuizGramConfig {
     public static void setBottomTabHidden(Context ctx, int index, boolean hidden) {
         if (ctx == null || index == 0) return;
         java.util.LinkedHashSet<Integer> set = new java.util.LinkedHashSet<>();
-        String raw = prefs(ctx).getString(KEY_BOTTOM_TABS_HIDDEN, "");
+        String raw = getPrefs(ctx).getString(KEY_BOTTOM_TABS_HIDDEN, "");
         if (raw != null && !raw.isEmpty()) {
             for (String part : raw.split(",")) {
                 try {
@@ -800,12 +800,12 @@ public class QuizGramConfig {
             if (sb.length() > 0) sb.append(',');
             sb.append(v);
         }
-        prefs(ctx).edit().putString(KEY_BOTTOM_TABS_HIDDEN, sb.toString()).apply();
+        getPrefs(ctx).edit().putString(KEY_BOTTOM_TABS_HIDDEN, sb.toString()).apply();
     }
 
     public static void resetBottomTabs(Context ctx) {
         if (ctx == null) return;
-        prefs(ctx).edit()
+        getPrefs(ctx).edit()
                 .remove(KEY_BOTTOM_TABS_ORDER)
                 .remove(KEY_BOTTOM_TABS_HIDDEN)
                 .apply();
