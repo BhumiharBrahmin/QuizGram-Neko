@@ -154,7 +154,7 @@ public class QuizGramBpscActivity extends BaseFragment {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
         actionBar.setTitle("BPSC TRE 4.0 · Study Hub");
-        actionBar.setSubtitle("Notes, Mocks & All Exam SST");
+        actionBar.setSubtitle("1,22,639 Qs · Notes, Mocks & SST Bank");
 
         ActionBarMenu menu = actionBar.createMenu();
         menu.addItem(MENU_SHARE, R.drawable.msg_share).setContentDescription("Share question");
@@ -188,7 +188,7 @@ public class QuizGramBpscActivity extends BaseFragment {
         switcher.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
 
         tabBpsc = makeSectionTab(context, "BPSC 4.0 · Notes & Mocks", () -> switchSection(0));
-        tabSst = makeSectionTab(context, "All Exam SST (Full Bank)", () -> switchSection(1));
+        tabSst = makeSectionTab(context, "All Exam SST (1,22,639 Qs)", () -> switchSection(1));
         switcher.addView(tabBpsc, LayoutHelper.createLinear(0, 34, 1f, 0, 0, 4, 0));
         switcher.addView(tabSst, LayoutHelper.createLinear(0, 34, 1f, 4, 0, 0, 0));
         outer.addView(switcher, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));

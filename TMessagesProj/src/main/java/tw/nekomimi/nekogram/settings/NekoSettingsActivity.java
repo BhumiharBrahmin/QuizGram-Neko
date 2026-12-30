@@ -53,6 +53,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final int quizGramCacheLimitRow = rowId++;
     private final int quizGram120FpsRow = rowId++;
     private final int quizGramEditTabsRow = rowId++;
+    private final int quizGramThemesRow = rowId++;
     private final int quizGramBottomTabsRow = rowId++;
     private final int quizGramFocusChatsRow = rowId++;
     private final int quizGramTimerRow = rowId++;
@@ -189,6 +190,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("Appearance & Layout"));
+        items.add(UItem.asButtonSubtext(quizGramThemesRow, R.drawable.msg_theme, "Themes", Theme.getActiveTheme() != null ? Theme.getActiveTheme().getName() : "Blue").slug("quizgram_themes"));
         items.add(UItem.asButtonSubtext(quizGramBottomTabsRow, R.drawable.msg_customize, "Bottom Navigation Tabs", "Show, hide or reorder tabs").slug("quizgram_bottom_tabs"));
         items.add(UItem.asButtonSubtext(quizGramEditTabsRow, R.drawable.msg_edit, "Top Folder Tab Names", "Rename any folder tab").slug("quizgram_edit_tabs"));
         items.add(UItem.asCheck(quizGramHideDmRow, "Hide Personal Chats", "Show only groups, channels, bots & Saved Messages")
@@ -265,6 +267,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             listView.adapter.update(true);
         } else if (id == quizGramEditTabsRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showFolderTabsPickerDialog(this, () -> listView.adapter.update(true));
+        } else if (id == quizGramThemesRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramConfig.showThemesDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramBottomTabsRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showBottomTabsEditorDialog(this, null);
         } else if (id == quizGramFocusChatsRow) {

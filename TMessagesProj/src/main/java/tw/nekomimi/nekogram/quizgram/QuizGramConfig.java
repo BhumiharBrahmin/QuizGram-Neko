@@ -913,4 +913,50 @@ public class QuizGramConfig {
         builder.setNegativeButton("Cancel", null);
         fragment.showDialog(builder.create());
     }
+
+    // ---- Native Themes Switcher ----
+    public static final String[] BUILTIN_THEME_KEYS = {
+            "Blue", "Arctic Blue", "Day", "Dark Blue", "Night", "AMOLED",
+            "Monet Light", "Monet Dark", "Monet AMOLED"
+    };
+
+    public static void showThemesDialog(BaseFragment fragment, Runnable onApplied) {
+        if (fragment == null) return;
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+
+        final java.util.ArrayList<Theme.ThemeInfo> available = new java.util.ArrayList<>();
+        final java.util.ArrayList<CharSequence> labels = new java.util.ArrayList<>();
+        String activeKey = Theme.getActiveTheme() != null ? Theme.getActiveTheme().getKey() : "";
+
+        for (String key : BUILTIN_THEME_KEYS) {
+            Theme.ThemeInfo info = Theme.getTheme(key);
+            if (info == null) continue;
+            available.add(info);
+            String title = key.equals(activeKey) ? ("✓  " + key) : key;
+            labels.add(title);
+        }
+
+        if (available.isEmpty()) {
+            Toast.makeText(activity, "No built-in themes found", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("QuizGram Themes");
+        builder.setItems(labels.toArray(new CharSequence[0]), (d, which) -> {
+            try {
+                Theme.ThemeInfo chosen = available.get(which);
+                Theme.applyTheme(chosen, true, chosen.isDark());
+                org.telegram.messenger.NotificationCenter.getGlobalInstance()
+                        .postNotificationName(org.telegram.messenger.NotificationCenter.needSetDayNightTheme, chosen, false, null, -1);
+                if (onApplied != null) onApplied.run();
+                Toast.makeText(activity, "Theme: " + chosen.getName(), Toast.LENGTH_SHORT).show();
+            } catch (Throwable t) {
+                Toast.makeText(activity, "Theme switch failed: " + t.getMessage(), Toast.LENGTH_SHORT).show();
+            }
+        });
+        builder.setNegativeButton("Close", null);
+        fragment.showDialog(builder.create());
+    }
 }
