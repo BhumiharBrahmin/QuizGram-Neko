@@ -3168,6 +3168,35 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         ActionBarMenu menu = actionBar.createMenu();
         menu.setTranslationX(-dp(5));
+        if (!onlySelect && searchString == null && folderId == 0 && communityId == 0) {
+            final ActionBarMenuItem qgKillItem = menu.addItem(-92, R.drawable.msg_cancel);
+            qgKillItem.setContentDescription("Kill Switch (Fresh Close)");
+            qgKillItem.setOnClickListener(v -> tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.killSwitchCloseApp(getParentActivity()));
+
+            final ActionBarMenuItem qgGhostItem = menu.addItem(-91, R.drawable.msg_secret);
+            qgGhostItem.setContentDescription("Ghost Mode (Tap: ON/OFF, Long-press: Privacy Menu)");
+            Runnable updateGhostIcon = () -> {
+                if (qgGhostItem.getIconView() != null) {
+                    int col = tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isGhostMode()
+                            ? 0xFF10B981
+                            : getThemedColor(Theme.key_actionBarDefaultIcon);
+                    qgGhostItem.getIconView().setColorFilter(col, PorterDuff.Mode.SRC_IN);
+                }
+            };
+            updateGhostIcon.run();
+            qgGhostItem.setOnClickListener(v -> {
+                boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isGhostMode();
+                tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.setGhostMode(next);
+                updateGhostIcon.run();
+                android.widget.Toast.makeText(getParentActivity(),
+                        next ? "Ghost Mode: ON (Hidden read/typing/online)" : "Ghost Mode: OFF",
+                        android.widget.Toast.LENGTH_SHORT).show();
+            });
+            qgGhostItem.setOnLongClickListener(v -> {
+                tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.showPrivacyHubDialog(DialogsActivity.this, updateGhostIcon);
+                return true;
+            });
+        }
         searchItem = menu.addItem(0, R.drawable.outline_header_search).setIsSearchField(true, false);
         searchItem.setOnClickListener(v -> {
             showSearch(true, false, true);
