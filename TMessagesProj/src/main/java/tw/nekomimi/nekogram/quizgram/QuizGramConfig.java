@@ -42,6 +42,13 @@ public class QuizGramConfig {
     private static final String KEY_META_MODEL = "ai_meta_model";
     private static final String KEY_AI_MODE = "ai_mode";
 
+    private static final String KEY_HIDE_PERSONAL_CHATS = "hide_personal_chats";
+    private static final String KEY_CACHE_LIMIT_MB = "cache_limit_mb";
+    private static final String KEY_FORCE_120_FPS = "force_120_fps";
+    private static final String KEY_TAB_TITLE_PREFIX = "tab_title_";
+
+    public static final int DEFAULT_CACHE_LIMIT_MB = 300;
+
     public static final int MODE_ALL = 0;
     public static final int MODE_GEMINI = 1;
     public static final int MODE_OPENAI = 2;
@@ -461,5 +468,248 @@ public class QuizGramConfig {
         et.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         et.setBackgroundDrawable(Theme.createEditTextDrawable(context, false));
         return et;
+    }
+
+    // ---- Hide Personal Chats (DMs) ----
+
+    public static boolean isHidePersonalChats(Context context) {
+        SharedPreferences prefs = getPrefs(context);
+        return prefs != null && prefs.getBoolean(KEY_HIDE_PERSONAL_CHATS, false);
+    }
+
+    public static void setHidePersonalChats(Context context, boolean hide) {
+        SharedPreferences prefs = getPrefs(context);
+        if (prefs != null) {
+            prefs.edit().putBoolean(KEY_HIDE_PERSONAL_CHATS, hide).apply();
+        }
+        try {
+            org.telegram.messenger.NotificationCenter.getInstance(UserConfig.selectedAccount)
+                    .postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // ---- Strict Auto Cache Limit ----
+
+    public static int getCacheLimitMb(Context context) {
+        SharedPreferences prefs = getPrefs(context);
+        return prefs != null ? prefs.getInt(KEY_CACHE_LIMIT_MB, DEFAULT_CACHE_LIMIT_MB) : DEFAULT_CACHE_LIMIT_MB;
+    }
+
+    public static void setCacheLimitMb(Context context, int limitMb) {
+        SharedPreferences prefs = getPrefs(context);
+        if (prefs != null) {
+            prefs.edit().putInt(KEY_CACHE_LIMIT_MB, Math.max(0, limitMb)).apply();
+        }
+        QuizGramCacheManager.enforceLimitAsync(context);
+    }
+
+    public static void showCacheLimitDialog(BaseFragment fragment, Runnable onChanged) {
+        if (fragment == null) return;
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+
+        final int[] limits = {100, 200, 300, 400, 500, 0};
+        final int current = getCacheLimitMb(activity);
+        final CharSequence[] labels = new CharSequence[limits.length];
+        for (int i = 0; i < limits.length; i++) {
+            String base = limits[i] == 0 ? "No Limit (Off)" : limits[i] + " MB max (Auto-clean)";
+            labels[i] = (limits[i] == current) ? "✓  " + base : "    " + base;
+        }
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Auto Cache Limit");
+        builder.setItems(labels, (dialog, which) -> {
+            setCacheLimitMb(activity, limits[which]);
+            String msg = limits[which] == 0
+                    ? "Auto cache limit turned off"
+                    : "Cache locked to " + limits[which] + " MB max — cleaning now...";
+            Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show();
+            if (onChanged != null) {
+                onChanged.run();
+            }
+        });
+        builder.setNeutralButton("Clean Now", (dialog, which) -> {
+            Toast.makeText(activity, "Cleaning cache...", Toast.LENGTH_SHORT).show();
+            QuizGramCacheManager.cleanNowAsync(activity, () -> {
+                Toast.makeText(activity, "Cache cleaned! " + QuizGramCacheManager.getCacheStatusLabel(activity), Toast.LENGTH_SHORT).show();
+                if (onChanged != null) {
+                    onChanged.run();
+                }
+            });
+        });
+        builder.setNegativeButton("Cancel", null);
+        fragment.showDialog(builder.create());
+    }
+
+    // ---- 120 FPS High Refresh Rate ----
+
+    public static boolean isForce120Fps(Context context) {
+        SharedPreferences prefs = getPrefs(context);
+        return prefs == null || prefs.getBoolean(KEY_FORCE_120_FPS, true);
+    }
+
+    public static void setForce120Fps(Context context, boolean enable) {
+        SharedPreferences prefs = getPrefs(context);
+        if (prefs != null) {
+            prefs.edit().putBoolean(KEY_FORCE_120_FPS, enable).apply();
+        }
+        if (context instanceof Activity) {
+            applyHighRefreshRate((Activity) context);
+        }
+    }
+
+    public static void applyHighRefreshRate(Activity activity) {
+        if (activity == null || activity.getWindow() == null) {
+            return;
+        }
+        try {
+            android.view.Window window = activity.getWindow();
+            android.view.WindowManager.LayoutParams lp = window.getAttributes();
+            if (!isForce120Fps(activity)) {
+                if (lp.preferredDisplayModeId != 0 || lp.preferredRefreshRate != 0f) {
+                    lp.preferredDisplayModeId = 0;
+                    lp.preferredRefreshRate = 0f;
+                    window.setAttributes(lp);
+                }
+                return;
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                android.view.Display display = null;
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    display = activity.getDisplay();
+                }
+                if (display == null) {
+                    display = activity.getWindowManager().getDefaultDisplay();
+                }
+                if (display != null) {
+                    android.view.Display.Mode currentMode = display.getMode();
+                    android.view.Display.Mode[] modes = display.getSupportedModes();
+                    android.view.Display.Mode bestMode = currentMode;
+                    for (android.view.Display.Mode mode : modes) {
+                        if (mode.getPhysicalWidth() == currentMode.getPhysicalWidth()
+                                && mode.getPhysicalHeight() == currentMode.getPhysicalHeight()
+                                && mode.getRefreshRate() > bestMode.getRefreshRate()) {
+                            bestMode = mode;
+                        }
+                    }
+                    if (bestMode != null && bestMode.getRefreshRate() >= 60f) {
+                        lp.preferredDisplayModeId = bestMode.getModeId();
+                        lp.preferredRefreshRate = bestMode.getRefreshRate();
+                        window.setAttributes(lp);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // ---- Editable Top Folder Tab Names ----
+
+    public static String getCustomTabTitle(Context context, int stableId, String defaultTitle) {
+        SharedPreferences prefs = getPrefs(context);
+        if (prefs == null) {
+            return defaultTitle;
+        }
+        String custom = prefs.getString(KEY_TAB_TITLE_PREFIX + stableId, null);
+        if (custom != null && !custom.trim().isEmpty()) {
+            return custom.trim();
+        }
+        return defaultTitle;
+    }
+
+    public static void setCustomTabTitle(Context context, int stableId, String title) {
+        SharedPreferences prefs = getPrefs(context);
+        if (prefs == null) {
+            return;
+        }
+        String trimmed = title != null ? title.trim() : "";
+        if (trimmed.isEmpty()) {
+            prefs.edit().remove(KEY_TAB_TITLE_PREFIX + stableId).apply();
+        } else {
+            prefs.edit().putString(KEY_TAB_TITLE_PREFIX + stableId, trimmed).apply();
+        }
+        try {
+            org.telegram.messenger.NotificationCenter.getInstance(UserConfig.selectedAccount)
+                    .postNotificationName(org.telegram.messenger.NotificationCenter.dialogFiltersUpdated);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void showRenameTabDialog(BaseFragment fragment, int stableId, String defaultTitle, Runnable onSaved) {
+        if (fragment == null) return;
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+
+        LinearLayout container = new LinearLayout(activity);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(10), AndroidUtilities.dp(24), AndroidUtilities.dp(6));
+
+        TextView note = new TextView(activity);
+        note.setText("Enter a custom name for this top folder tab. Leave empty or tap Reset to restore the default name.");
+        note.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        note.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        container.addView(note, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+
+        String currentLabel = getCustomTabTitle(activity, stableId, defaultTitle);
+        EditTextBoldCursor input = createPlainField(activity, defaultTitle != null ? defaultTitle : "Tab name", currentLabel);
+        container.addView(input, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 42));
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Rename Folder Tab");
+        builder.setView(container);
+        builder.setPositiveButton("Save", (dialog, which) -> {
+            setCustomTabTitle(activity, stableId, input.getText().toString());
+            Toast.makeText(activity, "Tab updated!", Toast.LENGTH_SHORT).show();
+            if (onSaved != null) {
+                onSaved.run();
+            }
+        });
+        builder.setNeutralButton("Reset", (dialog, which) -> {
+            setCustomTabTitle(activity, stableId, "");
+            Toast.makeText(activity, "Tab name reset to default.", Toast.LENGTH_SHORT).show();
+            if (onSaved != null) {
+                onSaved.run();
+            }
+        });
+        builder.setNegativeButton("Cancel", null);
+        fragment.showDialog(builder.create());
+    }
+
+    public static void showFolderTabsPickerDialog(BaseFragment fragment, Runnable onSaved) {
+        if (fragment == null) return;
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+
+        java.util.ArrayList<org.telegram.messenger.MessagesController.DialogFilter> filters =
+                org.telegram.messenger.MessagesController.getInstance(UserConfig.selectedAccount).getDialogFilters();
+        if (filters == null || filters.isEmpty()) {
+            Toast.makeText(activity, "No folders found yet.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final int count = filters.size();
+        final CharSequence[] labels = new CharSequence[count];
+        final int[] stableIds = new int[count];
+        final String[] defaults = new String[count];
+        for (int i = 0; i < count; i++) {
+            org.telegram.messenger.MessagesController.DialogFilter f = filters.get(i);
+            boolean isDefault = f.isDefault();
+            int sid = isDefault ? 0 : f.localId;
+            String defName = isDefault
+                    ? org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.FilterAllChats)
+                    : f.name;
+            stableIds[i] = sid;
+            defaults[i] = defName;
+            String shown = getCustomTabTitle(activity, sid, defName);
+            labels[i] = shown.equals(defName) ? defName : (shown + "  (" + defName + ")");
+        }
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Rename Top Folder Tabs");
+        builder.setItems(labels, (dialog, which) ->
+                showRenameTabDialog(fragment, stableIds[which], defaults[which], onSaved));
+        builder.setNegativeButton("Close", null);
+        fragment.showDialog(builder.create());
     }
 }

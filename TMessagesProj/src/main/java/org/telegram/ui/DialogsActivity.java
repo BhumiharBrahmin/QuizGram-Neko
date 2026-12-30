@@ -3758,6 +3758,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             .add(R.drawable.msg_edit, defaultTab ? LocaleController.getString(R.string.FilterEditAll) : LocaleController.getString(R.string.FilterEdit), () -> {
                                 presentFragment(defaultTab ? new FiltersSetupActivity() : new FilterCreateActivity(dialogFilter));
                             })
+                            .add(R.drawable.msg_edit, "Rename Tab (QuizGram)", () -> {
+                                int sid = defaultTab ? 0 : dialogFilter.localId;
+                                String defTitle = defaultTab ? LocaleController.getString(R.string.FilterAllChats) : dialogFilter.name;
+                                tw.nekomimi.nekogram.quizgram.QuizGramConfig.showRenameTabDialog(DialogsActivity.this, sid, defTitle, () -> updateFilterTabs(true, true));
+                            })
                             .addIf(dialogFilter != null && !dialogs.isEmpty(), muteAll ? R.drawable.msg_mute : R.drawable.msg_unmute, muteAll ? LocaleController.getString(R.string.FilterMuteAll) : LocaleController.getString(R.string.FilterUnmuteAll), () -> {
                                 int count = 0;
                                 for (int i = 0; i < dialogs.size(); ++i) {
@@ -6911,10 +6916,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 filterTabsView.removeTabs();
                 for (int a = 0, N = filters.size(); a < N; a++) {
                     if (filters.get(a).isDefault()) {
-                        if (!NekoConfig.hideAllTab) filterTabsView.addTab(a, 0, LocaleController.getString(R.string.FilterAllChats), FolderIconHelper.EMOTICON_ALL, null, false, true, filters.get(a).locked);
+                        String allTitle = tw.nekomimi.nekogram.quizgram.QuizGramConfig.getCustomTabTitle(getParentActivity(), 0, LocaleController.getString(R.string.FilterAllChats));
+                        if (!NekoConfig.hideAllTab) filterTabsView.addTab(a, 0, allTitle, FolderIconHelper.EMOTICON_ALL, null, false, true, filters.get(a).locked);
                     } else {
                         final MessagesController.DialogFilter filter = filters.get(a);
-                        filterTabsView.addTab(a, filter.localId, filter.name, filter.emoticon == null ? FolderIconHelper.EMOTICON_CUSTOM : filter.emoticon, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
+                        String customTitle = tw.nekomimi.nekogram.quizgram.QuizGramConfig.getCustomTabTitle(getParentActivity(), filter.localId, filter.name);
+                        filterTabsView.addTab(a, filter.localId, customTitle, filter.emoticon == null ? FolderIconHelper.EMOTICON_CUSTOM : filter.emoticon, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
                     }
                 }
                 if (NekoConfig.hideAllTab && stableId <= 0) {
@@ -11266,6 +11273,32 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private ArrayList<TLRPC.Dialog> botShareDialogs;
 
     @NonNull
+    private ArrayList<TLRPC.Dialog> filterHiddenPersonalDialogs(MessagesController messagesController, ArrayList<TLRPC.Dialog> source) {
+        if (source == null || !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHidePersonalChats(getParentActivity())) {
+            return source != null ? source : new ArrayList<>();
+        }
+        long myId = AccountInstance.getInstance(currentAccount).getUserConfig().getClientUserId();
+        ArrayList<TLRPC.Dialog> filtered = new ArrayList<>(source.size());
+        for (int i = 0, n = source.size(); i < n; i++) {
+            TLRPC.Dialog dialog = source.get(i);
+            if (dialog == null) continue;
+            if (dialog instanceof TLRPC.TL_dialogFolder || dialog.id < 0 || dialog.id == myId) {
+                filtered.add(dialog);
+                continue;
+            }
+            if (DialogObject.isUserDialog(dialog.id)) {
+                TLRPC.User user = messagesController.getUser(dialog.id);
+                if (user != null && user.bot) {
+                    filtered.add(dialog);
+                }
+                continue;
+            }
+            filtered.add(dialog);
+        }
+        return filtered;
+    }
+
+    @NonNull
     public ArrayList<TLRPC.Dialog> getDialogsArray(int currentAccount, int dialogsType, int folderId, boolean frozen) {
         if (frozen && frozenDialogsList != null) {
             return frozenDialogsList;
@@ -11273,9 +11306,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         MessagesController messagesController = AccountInstance.getInstance(currentAccount).getMessagesController();
         if (dialogsType == DIALOGS_TYPE_DEFAULT) {
             if (folderId == 0 && isAllChatsUnreadOnlyList()) {
-                return messagesController.dialogsUnreadOnly;
+                return filterHiddenPersonalDialogs(messagesController, messagesController.dialogsUnreadOnly);
             }
-            return messagesController.getDialogs(folderId);
+            return filterHiddenPersonalDialogs(messagesController, messagesController.getDialogs(folderId));
         } else if (dialogsType == DIALOGS_TYPE_WIDGET || dialogsType == DIALOGS_TYPE_IMPORT_HISTORY) {
             return messagesController.dialogsServerOnly;
         } else if (dialogsType == DIALOGS_TYPE_ADD_USERS_TO) {
@@ -11315,12 +11348,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else if (dialogsType == 7 || dialogsType == 8) {
             MessagesController.DialogFilter dialogFilter = messagesController.selectedDialogFilter[dialogsType == 7 ? 0 : 1];
             if (dialogFilter == null) {
-                return messagesController.getDialogs(folderId);
+                return filterHiddenPersonalDialogs(messagesController, messagesController.getDialogs(folderId));
             } else {
                 if (initialDialogsType == DIALOGS_TYPE_FORWARD) {
                     return dialogFilter.dialogsForward;
                 }
-                return dialogFilter.dialogs;
+                return filterHiddenPersonalDialogs(messagesController, dialogFilter.dialogs);
             }
         } else if (dialogsType == DIALOGS_TYPE_BLOCK) {
             return messagesController.dialogsForBlock;

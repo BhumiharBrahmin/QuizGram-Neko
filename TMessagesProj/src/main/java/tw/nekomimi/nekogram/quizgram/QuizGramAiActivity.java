@@ -12,6 +12,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -31,6 +32,7 @@ import java.util.Locale;
 
 public class QuizGramAiActivity extends BaseFragment {
 
+    private static final int MENU_PDF = 3;
     private static final int MENU_KEYS = 1;
     private static final int MENU_CLEAR = 2;
 
@@ -40,6 +42,7 @@ public class QuizGramAiActivity extends BaseFragment {
     private TextView emptyStatusView;
     private EditText inputField;
     private final TextView[] modeChips = new TextView[4];
+    private final StringBuilder transcript = new StringBuilder();
     private int currentMode = QuizGramConfig.MODE_ALL;
     private String lastUserPrompt = "";
     private String lastSummaryContext = "";
@@ -61,12 +64,14 @@ public class QuizGramAiActivity extends BaseFragment {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
         actionBar.setTitle("QuizGram AI");
-        actionBar.setSubtitle("Gemini · OpenAI · Meta");
+        actionBar.setSubtitle("By Keshav Singh · Student Study Hub");
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
                     finishFragment();
+                } else if (id == MENU_PDF) {
+                    exportFullTranscriptPdf(context);
                 } else if (id == MENU_KEYS) {
                     QuizGramConfig.showAiKeysDialog(QuizGramAiActivity.this, () -> refreshEmptyStatus(context));
                 } else if (id == MENU_CLEAR) {
@@ -76,6 +81,7 @@ public class QuizGramAiActivity extends BaseFragment {
         });
 
         ActionBarMenu menu = actionBar.createMenu();
+        menu.addItem(MENU_PDF, R.drawable.msg_download).setContentDescription("Export PDF");
         menu.addItem(MENU_KEYS, R.drawable.msg_settings).setContentDescription("API Keys");
         menu.addItem(MENU_CLEAR, R.drawable.msg_delete).setContentDescription("Clear chat");
 
@@ -88,7 +94,7 @@ public class QuizGramAiActivity extends BaseFragment {
         LinearLayout modeBar = new LinearLayout(context);
         modeBar.setOrientation(LinearLayout.HORIZONTAL);
         modeBar.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-        modeBar.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
+        modeBar.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
 
         String[] labels = {"All 3", "Gemini", "OpenAI", "Meta"};
         for (int i = 0; i < 4; i++) {
@@ -109,6 +115,42 @@ public class QuizGramAiActivity extends BaseFragment {
         }
         updateModeChips();
         root.addView(modeBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        // Student study tool quick chips strip (always visible)
+        HorizontalScrollView toolScroll = new HorizontalScrollView(context);
+        toolScroll.setHorizontalScrollBarEnabled(false);
+        toolScroll.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        LinearLayout toolRow = new LinearLayout(context);
+        toolRow.setOrientation(LinearLayout.HORIZONTAL);
+        toolRow.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(2), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
+
+        String[][] studyTools = {
+                {"Short Notes", "Make concise, exam-ready bullet-point short notes on: "},
+                {"5 MCQs", "Create 5 exam-level MCQs (with 4 options, correct answer & brief explanation) on: "},
+                {"Explain Simply", "Explain this topic in very simple Hindi + English with a real-life example: "},
+                {"Flashcards", "Create 6 Q&A revision flashcards on: "},
+                {"Exam Summary", "Write a structured last-minute revision summary (key dates, formulas, facts) for: "},
+                {"Formula Sheet", "List all important formulas/rules with short usage tips for: "}
+        };
+        for (int i = 0; i < studyTools.length; i++) {
+            final String prefix = studyTools[i][1];
+            TextView toolChip = new TextView(context);
+            toolChip.setText(studyTools[i][0]);
+            toolChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            toolChip.setTypeface(AndroidUtilities.bold());
+            toolChip.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+            toolChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
+            toolChip.setBackground(makeCardBackground(Theme.getColor(Theme.key_windowBackgroundGray), 14, Theme.getColor(Theme.key_divider)));
+            toolChip.setOnClickListener(v -> {
+                String existing = inputField.getText().toString().trim();
+                String next = existing.isEmpty() ? prefix : prefix + existing;
+                inputField.setText(next);
+                inputField.setSelection(next.length());
+            });
+            toolRow.addView(toolChip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, i == 0 ? 0 : 6, 0, 0, 0));
+        }
+        toolScroll.addView(toolRow);
+        root.addView(toolScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         View divider = new View(context);
         divider.setBackgroundColor(Theme.getColor(Theme.key_divider));
@@ -138,7 +180,7 @@ public class QuizGramAiActivity extends BaseFragment {
         composer.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
 
         inputField = new EditText(context);
-        inputField.setHint("Ask Gemini, OpenAI & Meta...");
+        inputField.setHint("Ask topic, quiz, or tap a study mode...");
         inputField.setHintTextColor(Theme.getColor(Theme.key_chat_messagePanelHint));
         inputField.setTextColor(Theme.getColor(Theme.key_chat_messagePanelText));
         inputField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -183,7 +225,7 @@ public class QuizGramAiActivity extends BaseFragment {
         emptyStateView = new LinearLayout(context);
         emptyStateView.setOrientation(LinearLayout.VERTICAL);
         emptyStateView.setGravity(Gravity.CENTER_HORIZONTAL);
-        emptyStateView.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(24), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
+        emptyStateView.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(20), AndroidUtilities.dp(14), AndroidUtilities.dp(16));
 
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -197,7 +239,7 @@ public class QuizGramAiActivity extends BaseFragment {
         card.addView(icon, LayoutHelper.createLinear(42, 42, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 10));
 
         TextView title = new TextView(context);
-        title.setText("Multi-AI Study Hub");
+        title.setText("Student AI & PDF Notes Hub");
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
         title.setTypeface(AndroidUtilities.bold());
         title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
@@ -205,7 +247,7 @@ public class QuizGramAiActivity extends BaseFragment {
         card.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
 
         TextView desc = new TextView(context);
-        desc.setText("Ask Google Gemini, OpenAI (ChatGPT), and Meta AI at the same time in \"All 3\" mode. Long-press any message or quiz in chat and tap \"Ask AI\".");
+        desc.setText("Ask Google Gemini, OpenAI & Meta simultaneously, use 1-tap study modes above (Notes, MCQs, Flashcards, Formulas), and export any answer directly as a clean A4 PDF to Downloads.");
         desc.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         desc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         desc.setGravity(Gravity.CENTER);
@@ -227,11 +269,11 @@ public class QuizGramAiActivity extends BaseFragment {
         setupBtn.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(10), AndroidUtilities.dp(18), AndroidUtilities.dp(10));
         setupBtn.setBackground(makeCardBackground(Theme.getColor(Theme.key_featuredStickers_addButton), 20, 0));
         setupBtn.setOnClickListener(v -> QuizGramConfig.showAiKeysDialog(QuizGramAiActivity.this, () -> refreshEmptyStatus(context)));
-        card.addView(setupBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 10));
+        card.addView(setupBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 12));
 
         TextView credit = new TextView(context);
-        credit.setText("Telegram for Keshav · Made by Keshav\nKeys remain stored locally on this phone only");
-        credit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        credit.setText("Created & Maintained by Keshav Singh\nBuilt with dedication for fast, distraction-free study");
+        credit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
         credit.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         credit.setGravity(Gravity.CENTER);
         card.addView(credit, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -241,9 +283,9 @@ public class QuizGramAiActivity extends BaseFragment {
         // Quick prompt buttons
         LinearLayout quickRow = new LinearLayout(context);
         quickRow.setOrientation(LinearLayout.HORIZONTAL);
-        quickRow.addView(createQuickPromptChip(context, "Quiz tip (Hindi)", "SSC / UPSC जैसे exam के लिए तेज़ revision की 5 best tips बताओ।"),
+        quickRow.addView(createQuickPromptChip(context, "Revision Plan (Hindi)", "SSC / UPSC / Board exam के लिए 7-day smart revision plan और memory tricks बताओ।"),
                 LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 12, 6, 0));
-        quickRow.addView(createQuickPromptChip(context, "Test MCQ", "Ask me 1 tricky General Knowledge MCQ with 4 options and wait for my answer."),
+        quickRow.addView(createQuickPromptChip(context, "5 Practice MCQs", "Give me 5 important General Knowledge MCQs with 4 options, correct answers, and short explanations."),
                 LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 6, 12, 0, 0));
         emptyStateView.addView(quickRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
     }
@@ -291,10 +333,37 @@ public class QuizGramAiActivity extends BaseFragment {
 
     private void clearChat(Context context) {
         chatContainer.removeAllViews();
+        transcript.setLength(0);
         lastUserPrompt = "";
         lastSummaryContext = "";
         buildEmptyState(context);
         chatContainer.addView(emptyStateView);
+    }
+
+    private void exportFullTranscriptPdf(Context context) {
+        String content = transcript.toString().trim();
+        if (content.isEmpty()) {
+            Toast.makeText(context, "Ask a question first to export study PDF.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        exportPdfAsync(context, "QuizGram Study Session", content, true);
+    }
+
+    private void exportPdfAsync(Context context, String title, String content, boolean openShareSheet) {
+        Toast.makeText(context, "Generating PDF...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            QuizGramPdfExporter.ExportResult res = QuizGramPdfExporter.exportTextToPdf(context, title, content);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (res.success) {
+                    Toast.makeText(context, "PDF saved: " + res.displayPath, Toast.LENGTH_LONG).show();
+                    if (openShareSheet && res.uri != null) {
+                        QuizGramPdfExporter.sharePdf(context, res.uri, title);
+                    }
+                } else {
+                    Toast.makeText(context, "PDF error: " + res.error, Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "QuizGram-PDF").start();
     }
 
     private void sendCurrentPrompt(Context context) {
@@ -309,6 +378,7 @@ public class QuizGramAiActivity extends BaseFragment {
         }
 
         addUserBubble(context, prompt);
+        transcript.append("Q: ").append(prompt).append("\n\n");
 
         ArrayList<QuizGramAiClient.Provider> targets = new ArrayList<>();
         if (currentMode == QuizGramConfig.MODE_ALL) {
@@ -325,10 +395,11 @@ public class QuizGramAiActivity extends BaseFragment {
 
         final String history = lastSummaryContext;
         final StringBuilder firstAnswerHolder = new StringBuilder();
+        final String askedPrompt = prompt;
         lastUserPrompt = prompt;
 
         for (QuizGramAiClient.Provider provider : targets) {
-            final TextView bodyView = addProviderCardPlaceholder(context, provider);
+            final TextView bodyView = addProviderCardPlaceholder(context, provider, askedPrompt);
             final TextView metaView = (TextView) bodyView.getTag();
             QuizGramAiClient.askProvider(context, provider, prompt, history, result -> {
                 if (isDestroyed) {
@@ -345,6 +416,8 @@ public class QuizGramAiActivity extends BaseFragment {
                     bodyView.setTextColor(0xFFD32F2F);
                 } else {
                     bodyView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+                    transcript.append("[").append(result.provider.label).append("]\n")
+                            .append(result.text).append("\n\n----------------------------------------\n\n");
                     if (firstAnswerHolder.length() == 0) {
                         firstAnswerHolder.append(result.text);
                         String q = lastUserPrompt.length() > 300 ? lastUserPrompt.substring(0, 300) : lastUserPrompt;
@@ -375,7 +448,7 @@ public class QuizGramAiActivity extends BaseFragment {
         chatContainer.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
     }
 
-    private TextView addProviderCardPlaceholder(Context context, QuizGramAiClient.Provider provider) {
+    private TextView addProviderCardPlaceholder(Context context, QuizGramAiClient.Provider provider, String askedPrompt) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(14), AndroidUtilities.dp(10));
@@ -408,6 +481,36 @@ public class QuizGramAiActivity extends BaseFragment {
         body.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         body.setTextIsSelectable(true);
         body.setTag(meta);
+
+        // Save as PDF pill button
+        TextView pdfBtn = new TextView(context);
+        pdfBtn.setText("PDF");
+        pdfBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10.5f);
+        pdfBtn.setTypeface(AndroidUtilities.bold());
+        pdfBtn.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+        pdfBtn.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(3), AndroidUtilities.dp(8), AndroidUtilities.dp(3));
+        pdfBtn.setBackground(makeCardBackground(Theme.getColor(Theme.key_windowBackgroundGray), 8, Theme.getColor(Theme.key_divider)));
+        pdfBtn.setOnClickListener(v -> {
+            String answer = body.getText().toString().trim();
+            if (answer.isEmpty() || answer.startsWith("Waiting for ")) return;
+            String doc = "Question:\n" + askedPrompt + "\n\nAnswer (" + provider.label + "):\n" + answer;
+            exportPdfAsync(context, "QuizGram Notes · " + provider.label, doc, false);
+        });
+        header.addView(pdfBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
+
+        // Share PDF icon button
+        ImageView shareBtn = new ImageView(context);
+        shareBtn.setImageResource(R.drawable.msg_share);
+        shareBtn.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText), PorterDuff.Mode.SRC_IN));
+        shareBtn.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(4), AndroidUtilities.dp(4), AndroidUtilities.dp(4));
+        shareBtn.setContentDescription("Share PDF");
+        shareBtn.setOnClickListener(v -> {
+            String answer = body.getText().toString().trim();
+            if (answer.isEmpty() || answer.startsWith("Waiting for ")) return;
+            String doc = "Question:\n" + askedPrompt + "\n\nAnswer (" + provider.label + "):\n" + answer;
+            exportPdfAsync(context, "QuizGram Notes · " + provider.label, doc, true);
+        });
+        header.addView(shareBtn, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
 
         ImageView copyBtn = new ImageView(context);
         copyBtn.setImageResource(R.drawable.msg_copy);

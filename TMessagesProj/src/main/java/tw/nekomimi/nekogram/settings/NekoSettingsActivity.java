@@ -48,6 +48,10 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
 
     private final int quizGramAiRow = rowId++;
     private final int quizGramApiRow = rowId++;
+    private final int quizGramHideDmRow = rowId++;
+    private final int quizGramCacheLimitRow = rowId++;
+    private final int quizGram120FpsRow = rowId++;
+    private final int quizGramEditTabsRow = rowId++;
     private final int generalRow = rowId++;
     private final int appearanceRow = rowId++;
     private final int chatRow = rowId++;
@@ -111,7 +115,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         subtitleView.setGravity(Gravity.CENTER);
         subtitleView.setSingleLine();
         subtitleView.setEllipsize(TextUtils.TruncateAt.END);
-        subtitleView.setText(String.format(Locale.US, "%s (%d) · Telegram for Keshav", BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE));
+        subtitleView.setText(String.format(Locale.US, "v%s (%d) · Created by Keshav Singh", BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE));
         ThemeBind.textColor(subtitleView, Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
         topView.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 168 - 12, 0, 0));
 
@@ -160,9 +164,20 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
 
         items.add(UItem.asCustomShadow(topView, 200 - 12));
 
-        items.add(UItem.asButtonSubtext(quizGramAiRow, R.drawable.input_ai, "QuizGram AI (Gemini · OpenAI · Meta)", "Made by Keshav · Use all 3 APIs together").slug("quizgram_ai"));
+        items.add(UItem.asButtonSubtext(quizGramAiRow, R.drawable.input_ai, "QuizGram AI · Student Study Hub", "PDF Notes · MCQs · Flashcards · Gemini, OpenAI, Meta").slug("quizgram_ai"));
         items.add(UItem.asButtonSubtext(quizGramApiRow, R.drawable.msg_secret, "Telegram API ID / Hash Setup", tw.nekomimi.nekogram.quizgram.QuizGramConfig.hasValidApiCredentials() ? "Configured locally on device" : "Tap to enter your my.telegram.org keys").slug("quizgram_api"));
-        items.add(UItem.asShadow("Telegram for Keshav · Made by Keshav (based on Nekogram)"));
+        items.add(UItem.asShadow("QuizGram · Created with dedication by Keshav Singh · Built for Students"));
+
+        items.add(UItem.asHeader("QuizGram Controls"));
+        items.add(UItem.asCheck(quizGramHideDmRow, "Hide Personal Chats (DMs)", "Keep groups, channels, bots & Saved Messages visible")
+                .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHidePersonalChats(getParentActivity()))
+                .slug("quizgram_hide_dm"));
+        items.add(UItem.asButtonSubtext(quizGramCacheLimitRow, R.drawable.msg_clear, "Auto Cache Limit", tw.nekomimi.nekogram.quizgram.QuizGramCacheManager.getCacheStatusLabel(getParentActivity())).slug("quizgram_cache_limit"));
+        items.add(UItem.asCheck(quizGram120FpsRow, "120 FPS High Refresh Rate", "Requests highest display refresh rate (120Hz / 144Hz)")
+                .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramConfig.isForce120Fps(getParentActivity()))
+                .slug("quizgram_120fps"));
+        items.add(UItem.asButtonSubtext(quizGramEditTabsRow, R.drawable.msg_edit, "Rename Top Folder Tabs", "Edit names of All Chats or any folder tab").slug("quizgram_edit_tabs"));
+        items.add(UItem.asShadow("Custom crafted by Keshav Singh · Fast, Clean & Ad-Free"));
 
         items.add(UItem.asButton(generalRow, R.drawable.msg_media, LocaleController.getString(R.string.General)).slug("general"));
         items.add(UItem.asButton(appearanceRow, R.drawable.msg_theme, LocaleController.getString(R.string.ChangeChannelNameColor2)).slug("appearance"));
@@ -181,7 +196,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asButton(sourceCodeRow, R.drawable.msg_link, LocaleController.getString(R.string.ViewSourceCode), "QuizGram-Neko").slug("sourceCode"));
         items.add(UItem.asButtonSubtext(translationRow, R.drawable.msg_translate, LocaleController.getString(R.string.Translation), LocaleController.getString(R.string.TranslationAbout)).slug("translation"));
         items.add(UItem.asButtonSubtext(donateRow, R.drawable.msg_input_like, LocaleController.getString(R.string.Donate), LocaleController.getString(R.string.DonateAbout)).slug("donate"));
-        items.add(UItem.asShadow(null));
+        items.add(UItem.asShadow("App Developer & Designer: Keshav Singh · Based on Nekogram"));
 
         newsList.clear();
         newsList.addAll(ConfigHelper.getNewsForSettings());
@@ -207,6 +222,18 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             presentFragment(new tw.nekomimi.nekogram.quizgram.QuizGramAiActivity());
         } else if (id == quizGramApiRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showApiCredentialsDialog(this, () -> listView.adapter.update(true));
+        } else if (id == quizGramHideDmRow) {
+            boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHidePersonalChats(getParentActivity());
+            tw.nekomimi.nekogram.quizgram.QuizGramConfig.setHidePersonalChats(getParentActivity(), next);
+            listView.adapter.update(true);
+        } else if (id == quizGramCacheLimitRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramConfig.showCacheLimitDialog(this, () -> listView.adapter.update(true));
+        } else if (id == quizGram120FpsRow) {
+            boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isForce120Fps(getParentActivity());
+            tw.nekomimi.nekogram.quizgram.QuizGramConfig.setForce120Fps(getParentActivity(), next);
+            listView.adapter.update(true);
+        } else if (id == quizGramEditTabsRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramConfig.showFolderTabsPickerDialog(this, () -> listView.adapter.update(true));
         } else if (id == chatRow) {
             presentFragment(new NekoChatSettingsActivity());
         } else if (id == generalRow) {
