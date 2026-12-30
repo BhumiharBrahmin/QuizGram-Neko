@@ -235,7 +235,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         if (id == quizGramAiRow) {
             presentFragment(new tw.nekomimi.nekogram.quizgram.QuizGramAiActivity());
         } else if (id == quizGramAutoReplyRow) {
-            tw.nekomimi.nekogram.quizgram.QuizGramAutoReply.showSettingsDialog(this, () -> listView.adapter.update(true));
+            presentFragment(new tw.nekomimi.nekogram.quizgram.QuizGramCommandPanelActivity());
         } else if (id == quizGramApiRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showApiCredentialsDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramHideDmRow) {

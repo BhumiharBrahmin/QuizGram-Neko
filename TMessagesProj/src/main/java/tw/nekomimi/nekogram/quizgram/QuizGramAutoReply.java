@@ -55,7 +55,10 @@ public final class QuizGramAutoReply {
     private static final String KEY_ADD_TAG = "add_ai_tag";
     private static final String KEY_COOLDOWN_MIN = "cooldown_minutes";
     private static final String KEY_PERSONA = "custom_persona";
+    private static final String KEY_MOOD = "custom_mood";
     private static final String KEY_RULES_JSON = "contact_rules_json";
+    private static final String KEY_CMD_MEMORY_JSON = "cmd_memory_json";
+    private static final String KEY_CHAT_MEM_PREFIX = "chat_mem_";
     private static final String KEY_START_HOUR = "schedule_start_hour"; // -1 = always while ON
     private static final String KEY_END_HOUR = "schedule_end_hour";
     private static final String KEY_LOG = "reply_log";
@@ -183,6 +186,128 @@ public final class QuizGramAutoReply {
         p.edit().putString(KEY_PERSONA, persona == null ? "" : persona.trim()).apply();
     }
 
+    public static String getMood() {
+        SharedPreferences p = getPrefs();
+        return p != null ? p.getString(KEY_MOOD, "calm, polite, natural") : "calm, polite, natural";
+    }
+
+    public static void setMood(String mood) {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putString(KEY_MOOD, mood == null ? "" : mood.trim()).apply();
+    }
+
+    public static void addOrUpdateRule(String who, String rule) {
+        SharedPreferences p = getPrefs();
+        if (p == null || TextUtils.isEmpty(who) || TextUtils.isEmpty(rule)) return;
+        String cleanWho = who.trim();
+        String cleanRule = rule.trim();
+        try {
+            JSONArray arr = new JSONArray(p.getString(KEY_RULES_JSON, "[]"));
+            boolean updated = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (o.optString("who", "").equalsIgnoreCase(cleanWho)) {
+                    o.put("rule", cleanRule);
+                    updated = true;
+                    break;
+                }
+            }
+            if (!updated) {
+                JSONObject o = new JSONObject();
+                o.put("who", cleanWho);
+                o.put("rule", cleanRule);
+                arr.put(o);
+            }
+            p.edit().putString(KEY_RULES_JSON, arr.toString()).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void clearAllRules() {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putString(KEY_RULES_JSON, "[]").apply();
+    }
+
+    public static String getRulesSummary() {
+        try {
+            SharedPreferences p = getPrefs();
+            if (p == null) return "none";
+            JSONArray arr = new JSONArray(p.getString(KEY_RULES_JSON, "[]"));
+            if (arr.length() == 0) return "none";
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (sb.length() > 0) sb.append("; ");
+                sb.append(o.optString("who", "")).append(" -> ").append(o.optString("rule", ""));
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return "none";
+        }
+    }
+
+    public static JSONArray getCommandMemory() {
+        try {
+            SharedPreferences p = getPrefs();
+            if (p == null) return new JSONArray();
+            return new JSONArray(p.getString(KEY_CMD_MEMORY_JSON, "[]"));
+        } catch (Throwable t) {
+            return new JSONArray();
+        }
+    }
+
+    public static void appendCommandMemory(String role, String text) {
+        SharedPreferences p = getPrefs();
+        if (p == null || TextUtils.isEmpty(text)) return;
+        try {
+            JSONArray arr = getCommandMemory();
+            JSONObject obj = new JSONObject();
+            obj.put("r", role);
+            obj.put("t", trim(text, 300));
+            arr.put(obj);
+            while (arr.length() > 14) {
+                arr.remove(0);
+            }
+            p.edit().putString(KEY_CMD_MEMORY_JSON, arr.toString()).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void clearCommandMemory() {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putString(KEY_CMD_MEMORY_JSON, "[]").apply();
+    }
+
+    public static String getLiveStateSummaryForAi() {
+        return "enabled=" + isEnabled()
+                + ", talkLikeMe=" + isTalkLikeMe()
+                + ", onlyWhenOffline=" + isOnlyWhenOffline()
+                + ", addTag=" + isAddTag()
+                + ", schedule=" + getScheduleLabel()
+                + ", cooldownMin=" + getCooldownMinutes()
+                + ", mood=\"" + getMood() + "\""
+                + ", ghostMode=" + QuizGramPrivacy.isGhostMode()
+                + ", persona=\"" + trim(getPersona(), 220) + "\""
+                + ", rules=[" + getRulesSummary() + "]";
+    }
+
+    private static String getChatMemory(long dialogId) {
+        SharedPreferences p = getPrefs();
+        if (p == null) return "";
+        return p.getString(KEY_CHAT_MEM_PREFIX + dialogId, "");
+    }
+
+    private static void appendChatMemory(long dialogId, String incoming, String reply) {
+        SharedPreferences p = getPrefs();
+        if (p == null) return;
+        String prev = p.getString(KEY_CHAT_MEM_PREFIX + dialogId, "");
+        String next = prev + "Them: " + trim(incoming, 100) + "\nMe: " + trim(reply, 120) + "\n";
+        if (next.length() > 700) {
+            next = next.substring(next.length() - 700);
+        }
+        p.edit().putString(KEY_CHAT_MEM_PREFIX + dialogId, next).apply();
+    }
+
     public static int getRulesCount() {
         try {
             SharedPreferences p = getPrefs();
@@ -284,16 +409,26 @@ public final class QuizGramAutoReply {
             return;
         }
 
+        final String chatMemory = getChatMemory(dialogId);
+        final String currentMood = getMood();
+
         executor.execute(() -> {
             try {
                 StringBuilder sys = new StringBuilder();
                 sys.append(getPersona());
+                if (!TextUtils.isEmpty(currentMood)) {
+                    sys.append("\n\nEMOTIONAL TONE / MOOD: ").append(currentMood);
+                }
                 if (!TextUtils.isEmpty(contactRule)) {
                     sys.append("\n\nSPECIAL INSTRUCTION FOR ").append(senderName).append(": ").append(contactRule);
                 }
                 if (!TextUtils.isEmpty(styleSamples)) {
                     sys.append("\n\nTALK LIKE KESHAV: Mimic Keshav's exact texting tone, sentence length, language mix, and warmth based on these recent messages Keshav sent to this person (do NOT repeat them verbatim, just match the style):\n")
                             .append(styleSamples);
+                }
+                if (!TextUtils.isEmpty(chatMemory)) {
+                    sys.append("\n\nRECENT AUTO-REPLY MEMORY WITH ").append(senderName).append(" (keep continuity, do NOT repeat yourself):\n")
+                            .append(chatMemory);
                 }
 
                 String prompt = "Incoming message from " + senderName + ":\n\"" + incomingText + "\"\n\nWrite the reply text ONLY (no quotes, no explanation):";
@@ -311,6 +446,7 @@ public final class QuizGramAutoReply {
                                 finalReply, dialogId, null, null, null, false, null, null, null, true, 0, 0, null, false
                         );
                         SendMessagesHelper.getInstance(account).sendMessage(params);
+                        appendChatMemory(dialogId, incomingText, finalReply);
                         appendLog(senderName, incomingText, finalReply);
                     } catch (Throwable ignored) {
                     }
@@ -374,6 +510,7 @@ public final class QuizGramAutoReply {
         if (activity == null) return;
 
         CharSequence[] items = {
+                "💬  Open Interactive AI Command Panel (Smart Memory)",
                 badge(isEnabled()) + "  Enable AI Auto-Reply (DMs Only)",
                 badge(isTalkLikeMe()) + "  Talk Like Me Mode (Mirror My Tone)",
                 badge(isOnlyWhenOffline()) + "  Only When Offline / App in Background",
@@ -391,6 +528,9 @@ public final class QuizGramAutoReply {
         builder.setItems(items, (dialog, which) -> {
             switch (which) {
                 case 0:
+                    fragment.presentFragment(new QuizGramCommandPanelActivity());
+                    return;
+                case 1:
                     if (!isEnabled() && QuizGramConfig.countConfiguredAiProviders(activity) == 0) {
                         Toast.makeText(activity, "Add at least 1 AI API key first (Gemini / OpenAI / Meta).", Toast.LENGTH_LONG).show();
                         QuizGramConfig.showAiKeysDialog(fragment, null);
@@ -398,22 +538,22 @@ public final class QuizGramAutoReply {
                     }
                     setEnabled(!isEnabled());
                     break;
-                case 1:
+                case 2:
                     setTalkLikeMe(!isTalkLikeMe());
                     break;
-                case 2:
+                case 3:
                     setOnlyWhenOffline(!isOnlyWhenOffline());
                     break;
-                case 3:
+                case 4:
                     setAddTag(!isAddTag());
                     break;
-                case 4:
+                case 5:
                     showPersonaDialog(fragment, onChanged);
                     return;
-                case 5:
+                case 6:
                     showContactRulesDialog(fragment, onChanged);
                     return;
-                case 6: {
+                case 7: {
                     int s = getStartHour();
                     if (s < 0) setSchedule(22, 7);       // Night 10 PM -> 7 AM
                     else if (s == 22) setSchedule(8, 20); // Study Day 8 AM -> 8 PM
@@ -421,15 +561,15 @@ public final class QuizGramAutoReply {
                     else setSchedule(-1, -1);             // Always while ON
                     break;
                 }
-                case 7: {
+                case 8: {
                     int c = getCooldownMinutes();
                     setCooldownMinutes(c == 1 ? 5 : (c == 5 ? 15 : (c == 15 ? 30 : 1)));
                     break;
                 }
-                case 8:
+                case 9:
                     showLogDialog(fragment);
                     return;
-                case 9:
+                case 10:
                     QuizGramConfig.showAiKeysDialog(fragment, null);
                     return;
             }
