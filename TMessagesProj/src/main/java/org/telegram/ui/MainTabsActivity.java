@@ -122,6 +122,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int INDEX_PROFILE = 5;
     private static final int INDEX_AI = 6;
     private static final int INDEX_BPSC = 7;
+    private static java.lang.ref.WeakReference<MainTabsActivity> activeInstance;
+
+    public static void applyCustomBottomTabsNow() {
+        MainTabsActivity inst = activeInstance != null ? activeInstance.get() : null;
+        if (inst != null) {
+            AndroidUtilities.runOnUIThread(inst::rebuildCustomBottomTabsOrder);
+        }
+    }
 
     /** The tabs left to right: News before Chats, Contacts after it (only one of the two is shown). */
     private static final int[] TABS_ORDER = {INDEX_NEWS, INDEX_CHATS, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_AI, INDEX_BPSC, INDEX_PROFILE};
@@ -374,6 +382,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public View createView(Context context) {
         super.createView(context);
+        activeInstance = new java.lang.ref.WeakReference<>(this);
         tabletLayout = false;
 
         tabsView = new MainTabsLayout(context, resourceProvider);
@@ -405,10 +414,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.addTabToIgnoreClick(tabs[INDEX_CONTACTS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CALLS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_AI]);
+        tabs[INDEX_BPSC].setOnLongClickListener(v -> { tw.nekomimi.nekogram.quizgram.QuizGramConfig.showBottomTabsEditorDialog(this, null); return true; });
         tabsView.addTabToIgnoreClick(tabs[INDEX_BPSC]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_PROFILE]);
 
-        for (final int index : TABS_ORDER) {
+        for (final int index : tw.nekomimi.nekogram.quizgram.QuizGramConfig.getBottomTabsOrder(context)) {
             final GlassTabView view = tabs[index];
 
             tabs[index].setOnClickListener(v -> {
@@ -1175,12 +1185,29 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
     }
 
+    private void rebuildCustomBottomTabsOrder() {
+        if (tabsView == null || tabs == null || getParentActivity() == null) return;
+        tabsView.removeAllViews();
+        for (int index : tw.nekomimi.nekogram.quizgram.QuizGramConfig.getBottomTabsOrder(getParentActivity())) {
+            if (index >= 0 && index < tabs.length && tabs[index] != null) {
+                tabsView.addView(tabs[index]);
+            }
+        }
+        checkUi_optionalTabsVisible(false);
+        tabsView.requestLayout();
+    }
+
     private void checkUi_optionalTabsVisible(boolean animated) {
         if (tabsView != null) {
-            tabsView.setViewVisible(tabs[INDEX_NEWS], newsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_CONTACTS], !newsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_SETTINGS], !callsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_CALLS], callsTabShown, animated);
+            Context ctx = getParentActivity();
+            tabsView.setViewVisible(tabs[INDEX_CHATS], true, animated);
+            tabsView.setViewVisible(tabs[INDEX_NEWS], newsTabShown && !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBottomTabHidden(ctx, INDEX_NEWS), animated);
+            tabsView.setViewVisible(tabs[INDEX_CONTACTS], !newsTabShown && !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBottomTabHidden(ctx, INDEX_CONTACTS), animated);
+            tabsView.setViewVisible(tabs[INDEX_SETTINGS], !callsTabShown && !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBottomTabHidden(ctx, INDEX_SETTINGS), animated);
+            tabsView.setViewVisible(tabs[INDEX_CALLS], callsTabShown && !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBottomTabHidden(ctx, INDEX_CALLS), animated);
+            tabsView.setViewVisible(tabs[INDEX_AI], !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBottomTabHidden(ctx, INDEX_AI), animated);
+            tabsView.setViewVisible(tabs[INDEX_BPSC], !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBottomTabHidden(ctx, INDEX_BPSC), animated);
+            tabsView.setViewVisible(tabs[INDEX_PROFILE], !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBottomTabHidden(ctx, INDEX_PROFILE), animated);
         }
     }
 

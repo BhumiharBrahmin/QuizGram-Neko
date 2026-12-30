@@ -53,6 +53,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final int quizGramCacheLimitRow = rowId++;
     private final int quizGram120FpsRow = rowId++;
     private final int quizGramEditTabsRow = rowId++;
+    private final int quizGramBottomTabsRow = rowId++;
     private final int quizGramTimerRow = rowId++;
     private final int quizGramNotebookRow = rowId++;
     private final int quizGramCountdownRow = rowId++;
@@ -190,6 +191,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
                 .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramConfig.isForce120Fps(getParentActivity()))
                 .slug("quizgram_120fps"));
         items.add(UItem.asButtonSubtext(quizGramEditTabsRow, R.drawable.msg_edit, "Rename Top Folder Tabs", "Edit names of All Chats or any folder tab").slug("quizgram_edit_tabs"));
+        items.add(UItem.asButtonSubtext(quizGramBottomTabsRow, R.drawable.msg_customize, "Edit Bottom Tabs", "Show, hide or reorder Chats, Contacts, Calls, AI, BPSC, Profile").slug("quizgram_bottom_tabs"));
         items.add(UItem.asButtonSubtext(quizGramTimerRow, R.drawable.msg_autodelete, "Study Focus Timer (Pomodoro)", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getStudyStatusSummary(getParentActivity())).slug("quizgram_timer"));
         items.add(UItem.asButtonSubtext(quizGramNotebookRow, R.drawable.msg_saved, "Revision Notebook", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getSavedNotesCount(getParentActivity()) + " saved notes · Export PDF anytime").slug("quizgram_notebook"));
         items.add(UItem.asButtonSubtext(quizGramCountdownRow, R.drawable.msg_autodelete, "Exam Countdown", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getExamCountdownLabel(getParentActivity()).isEmpty() ? "Tap to set target exam date" : tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getExamCountdownLabel(getParentActivity())).slug("quizgram_countdown"));
@@ -257,6 +259,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             listView.adapter.update(true);
         } else if (id == quizGramEditTabsRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showFolderTabsPickerDialog(this, () -> listView.adapter.update(true));
+        } else if (id == quizGramBottomTabsRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramConfig.showBottomTabsEditorDialog(this, null);
         } else if (id == quizGramTimerRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showPomodoroDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramNotebookRow) {

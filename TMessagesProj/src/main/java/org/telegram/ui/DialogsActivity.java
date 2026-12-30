@@ -3198,33 +3198,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             });
             menu.addView(qgTimerPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 28, Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
 
-            final ActionBarMenuItem qgKillItem = menu.addItem(-92, R.drawable.msg_cancel);
-            qgKillItem.setContentDescription("Kill Switch (Fresh Close)");
-            qgKillItem.setOnClickListener(v -> tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.killSwitchCloseApp(getParentActivity()));
-
-            final ActionBarMenuItem qgGhostItem = menu.addItem(-91, R.drawable.msg_secret);
-            qgGhostItem.setContentDescription("Ghost Mode (Tap: ON/OFF, Long-press: Privacy Menu)");
-            Runnable updateGhostIcon = () -> {
-                if (qgGhostItem.getIconView() != null) {
-                    int col = tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isGhostMode()
-                            ? 0xFF10B981
-                            : getThemedColor(Theme.key_actionBarDefaultIcon);
-                    qgGhostItem.getIconView().setColorFilter(col, PorterDuff.Mode.SRC_IN);
-                }
-            };
-            updateGhostIcon.run();
-            qgGhostItem.setOnClickListener(v -> {
-                boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isGhostMode();
-                tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.setGhostMode(next);
-                updateGhostIcon.run();
-                android.widget.Toast.makeText(getParentActivity(),
-                        next ? "Ghost Mode: ON (Hidden read/typing/online)" : "Ghost Mode: OFF",
-                        android.widget.Toast.LENGTH_SHORT).show();
-            });
-            qgGhostItem.setOnLongClickListener(v -> {
-                tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.showPrivacyHubDialog(DialogsActivity.this, updateGhostIcon);
-                return true;
-            });
         }
         searchItem = menu.addItem(0, R.drawable.outline_header_search).setIsSearchField(true, false);
         searchItem.setOnClickListener(v -> {
@@ -13813,6 +13786,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         io.add(R.drawable.msg_contacts, getString(R.string.Contacts), () -> {
             presentFragment(new ContactsActivity(null));
         });
+        io.addGap();
+        final boolean qgGhostOn = tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isGhostMode();
+        io.addChecked(qgGhostOn, "Ghost Mode", () -> {
+            boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.isGhostMode();
+            tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.setGhostMode(next);
+            android.widget.Toast.makeText(getParentActivity(),
+                    next ? "Ghost Mode: ON (Hidden read/typing/online)" : "Ghost Mode: OFF",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        });
+        io.add(R.drawable.msg_secret, "Privacy Hub (AyuGram)", () ->
+                tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.showPrivacyHubDialog(DialogsActivity.this, null));
+        io.add(R.drawable.msg_edit, "Edit Bottom Tabs", () ->
+                tw.nekomimi.nekogram.quizgram.QuizGramConfig.showBottomTabsEditorDialog(DialogsActivity.this, null));
+        io.add(R.drawable.msg_cancel, "Kill Switch (Fresh Close)", () ->
+                tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.killSwitchCloseApp(getParentActivity()));
         io.add(R.drawable.msg_calls, getString(R.string.Calls), () -> {
             presentFragment(new CallLogActivity());
         });

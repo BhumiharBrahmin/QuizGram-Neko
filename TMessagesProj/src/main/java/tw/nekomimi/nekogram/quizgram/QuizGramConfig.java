@@ -712,4 +712,205 @@ public class QuizGramConfig {
         builder.setNegativeButton("Close", null);
         fragment.showDialog(builder.create());
     }
+
+    // ---- Customizable Bottom Tab Bar (Show/Hide & Reorder ANY tab) ----
+    private static final String KEY_BOTTOM_TABS_ORDER = "bottom_tabs_order";
+    private static final String KEY_BOTTOM_TABS_HIDDEN = "bottom_tabs_hidden";
+    public static final int[] DEFAULT_BOTTOM_TABS_ORDER = {1, 0, 2, 3, 4, 6, 7, 5}; // News, Chats, Contacts, Settings, Calls, AI, BPSC, Profile
+
+    public static String getBottomTabName(int index) {
+        switch (index) {
+            case 0: return "Chats";
+            case 1: return "News";
+            case 2: return "Contacts";
+            case 3: return "Settings";
+            case 4: return "Calls";
+            case 5: return "Profile";
+            case 6: return "AI";
+            case 7: return "BPSC";
+            default: return "Tab " + index;
+        }
+    }
+
+    public static int[] getBottomTabsOrder(Context ctx) {
+        if (ctx == null) return DEFAULT_BOTTOM_TABS_ORDER.clone();
+        String raw = prefs(ctx).getString(KEY_BOTTOM_TABS_ORDER, "");
+        if (raw == null || raw.trim().isEmpty()) {
+            return DEFAULT_BOTTOM_TABS_ORDER.clone();
+        }
+        java.util.ArrayList<Integer> list = new java.util.ArrayList<>();
+        for (String part : raw.split(",")) {
+            try {
+                int v = Integer.parseInt(part.trim());
+                if (v >= 0 && v <= 7 && !list.contains(v)) {
+                    list.add(v);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        for (int def : DEFAULT_BOTTOM_TABS_ORDER) {
+            if (!list.contains(def)) {
+                list.add(def);
+            }
+        }
+        int[] out = new int[list.size()];
+        for (int i = 0; i < list.size(); i++) out[i] = list.get(i);
+        return out;
+    }
+
+    public static void setBottomTabsOrder(Context ctx, int[] order) {
+        if (ctx == null || order == null) return;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < order.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(order[i]);
+        }
+        prefs(ctx).edit().putString(KEY_BOTTOM_TABS_ORDER, sb.toString()).apply();
+    }
+
+    public static boolean isBottomTabHidden(Context ctx, int index) {
+        if (ctx == null || index == 0) return false; // Always keep Chats visible
+        String raw = prefs(ctx).getString(KEY_BOTTOM_TABS_HIDDEN, "");
+        if (raw == null || raw.isEmpty()) return false;
+        for (String part : raw.split(",")) {
+            if (part.trim().equals(String.valueOf(index))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void setBottomTabHidden(Context ctx, int index, boolean hidden) {
+        if (ctx == null || index == 0) return;
+        java.util.LinkedHashSet<Integer> set = new java.util.LinkedHashSet<>();
+        String raw = prefs(ctx).getString(KEY_BOTTOM_TABS_HIDDEN, "");
+        if (raw != null && !raw.isEmpty()) {
+            for (String part : raw.split(",")) {
+                try {
+                    int v = Integer.parseInt(part.trim());
+                    if (v != 0) set.add(v);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if (hidden) set.add(index);
+        else set.remove(index);
+        StringBuilder sb = new StringBuilder();
+        for (int v : set) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(v);
+        }
+        prefs(ctx).edit().putString(KEY_BOTTOM_TABS_HIDDEN, sb.toString()).apply();
+    }
+
+    public static void resetBottomTabs(Context ctx) {
+        if (ctx == null) return;
+        prefs(ctx).edit()
+                .remove(KEY_BOTTOM_TABS_ORDER)
+                .remove(KEY_BOTTOM_TABS_HIDDEN)
+                .apply();
+    }
+
+    public static void showBottomTabsEditorDialog(BaseFragment fragment, Runnable onSaved) {
+        if (fragment == null) return;
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+
+        final java.util.ArrayList<Integer> order = new java.util.ArrayList<>();
+        for (int v : getBottomTabsOrder(activity)) order.add(v);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(8), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
+        scroll.addView(list);
+
+        final Runnable[] renderRef = new Runnable[1];
+        renderRef[0] = () -> {
+            list.removeAllViews();
+            android.widget.TextView hint = new android.widget.TextView(activity);
+            hint.setText("Tap name to Show/Hide · Use ▲ ▼ to reorder Left ↔ Right");
+            hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
+            hint.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+            hint.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), AndroidUtilities.dp(8));
+            list.addView(hint);
+
+            for (int i = 0; i < order.size(); i++) {
+                final int pos = i;
+                final int tabId = order.get(i);
+                final boolean hidden = isBottomTabHidden(activity, tabId);
+                final boolean locked = (tabId == 0);
+
+                LinearLayout row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(6), AndroidUtilities.dp(8));
+                row.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10),
+                        hidden ? Theme.getColor(Theme.key_windowBackgroundGray) : Theme.multAlpha(Theme.getColor(Theme.key_featuredStickers_addButton), 0.10f)));
+
+                android.widget.TextView title = new android.widget.TextView(activity);
+                String statusIcon = locked ? "🔒 " : (hidden ? "○ " : "✓ ");
+                title.setText(statusIcon + getBottomTabName(tabId) + (hidden ? " (Hidden)" : ""));
+                title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
+                title.setTypeface(AndroidUtilities.bold());
+                title.setTextColor(hidden ? Theme.getColor(Theme.key_windowBackgroundWhiteGrayText) : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+                if (!locked) {
+                    title.setOnClickListener(v -> {
+                        setBottomTabHidden(activity, tabId, !hidden);
+                        renderRef[0].run();
+                    });
+                }
+                row.addView(title, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+                android.widget.TextView up = new android.widget.TextView(activity);
+                up.setText("▲");
+                up.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
+                up.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(4), AndroidUtilities.dp(10), AndroidUtilities.dp(4));
+                up.setTextColor(pos > 0 ? Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4) : Theme.getColor(Theme.key_divider));
+                if (pos > 0) {
+                    up.setOnClickListener(v -> {
+                        java.util.Collections.swap(order, pos, pos - 1);
+                        renderRef[0].run();
+                    });
+                }
+                row.addView(up);
+
+                android.widget.TextView down = new android.widget.TextView(activity);
+                down.setText("▼");
+                down.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
+                down.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(4), AndroidUtilities.dp(8), AndroidUtilities.dp(4));
+                down.setTextColor(pos < order.size() - 1 ? Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4) : Theme.getColor(Theme.key_divider));
+                if (pos < order.size() - 1) {
+                    down.setOnClickListener(v -> {
+                        java.util.Collections.swap(order, pos, pos + 1);
+                        renderRef[0].run();
+                    });
+                }
+                row.addView(down);
+
+                list.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
+            }
+        };
+        renderRef[0].run();
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Edit Bottom Tabs");
+        builder.setView(scroll);
+        builder.setPositiveButton("Apply", (d, w) -> {
+            int[] arr = new int[order.size()];
+            for (int i = 0; i < order.size(); i++) arr[i] = order.get(i);
+            setBottomTabsOrder(activity, arr);
+            org.telegram.ui.MainTabsActivity.applyCustomBottomTabsNow();
+            if (onSaved != null) onSaved.run();
+            Toast.makeText(activity, "Bottom tabs updated ✓", Toast.LENGTH_SHORT).show();
+        });
+        builder.setNeutralButton("Reset", (d, w) -> {
+            resetBottomTabs(activity);
+            org.telegram.ui.MainTabsActivity.applyCustomBottomTabsNow();
+            if (onSaved != null) onSaved.run();
+            Toast.makeText(activity, "Bottom tabs reset to default", Toast.LENGTH_SHORT).show();
+        });
+        builder.setNegativeButton("Cancel", null);
+        fragment.showDialog(builder.create());
+    }
 }
