@@ -124,6 +124,39 @@ public class QuizGramAiActivity extends BaseFragment {
         toolRow.setOrientation(LinearLayout.HORIZONTAL);
         toolRow.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(2), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
 
+        // Highlighted 1-tap 40+ Page Notes PDF generator chip
+        TextView notes40Chip = new TextView(context);
+        notes40Chip.setText("40+p Notes PDF");
+        notes40Chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+        notes40Chip.setTypeface(AndroidUtilities.bold());
+        notes40Chip.setTextColor(Color.WHITE);
+        notes40Chip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
+        notes40Chip.setBackground(makeCardBackground(0xFF2B6CB0, 14, 0));
+        notes40Chip.setOnClickListener(v -> startSeamless40PageNotes(context, inputField.getText().toString().trim()));
+        toolRow.addView(notes40Chip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
+
+        // 1-tap Pomodoro Focus Timer chip
+        TextView timerChip = new TextView(context);
+        timerChip.setText("Focus Timer");
+        timerChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+        timerChip.setTypeface(AndroidUtilities.bold());
+        timerChip.setTextColor(Color.WHITE);
+        timerChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
+        timerChip.setBackground(makeCardBackground(0xFF0F766E, 14, 0));
+        timerChip.setOnClickListener(v -> QuizGramStudyHub.showPomodoroDialog(QuizGramAiActivity.this, null));
+        toolRow.addView(timerChip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
+
+        // 1-tap Revision Notebook chip
+        TextView nbChip = new TextView(context);
+        nbChip.setText("Notebook");
+        nbChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+        nbChip.setTypeface(AndroidUtilities.bold());
+        nbChip.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+        nbChip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
+        nbChip.setBackground(makeCardBackground(Theme.getColor(Theme.key_windowBackgroundGray), 14, Theme.getColor(Theme.key_divider)));
+        nbChip.setOnClickListener(v -> QuizGramStudyHub.showNotebookDialog(QuizGramAiActivity.this));
+        toolRow.addView(nbChip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
+
         String[][] studyTools = {
                 {"Short Notes", "Make concise, exam-ready bullet-point short notes on: "},
                 {"5 MCQs", "Create 5 exam-level MCQs (with 4 options, correct answer & brief explanation) on: "},
@@ -366,9 +399,86 @@ public class QuizGramAiActivity extends BaseFragment {
         }, "QuizGram-PDF").start();
     }
 
+    private void startSeamless40PageNotes(Context context, String topic) {
+        if (topic == null || topic.trim().isEmpty()) {
+            Toast.makeText(context, "Type a topic first (e.g. Indian Constitution, Electrostatics), then tap 40+p Notes PDF.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        inputField.setText("");
+        if (emptyStateView != null && emptyStateView.getParent() != null) {
+            chatContainer.removeView(emptyStateView);
+        }
+        addUserBubble(context, topic);
+
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14), AndroidUtilities.dp(12));
+        card.setBackground(makeCardBackground(Theme.getColor(Theme.key_chat_inBubble), 14, Theme.getColor(Theme.key_divider)));
+
+        TextView titleView = new TextView(context);
+        titleView.setText("40+ Page Study Notes PDF");
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        titleView.setTypeface(AndroidUtilities.bold());
+        titleView.setTextColor(0xFF2B6CB0);
+        card.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
+
+        TextView statusView = new TextView(context);
+        statusView.setText("Preparing your complete study notes... (0%)");
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+        statusView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        card.addView(statusView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
+
+        android.widget.ProgressBar progressBar = new android.widget.ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setMax(100);
+        progressBar.setProgress(3);
+        card.addView(progressBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 10, 0, 0, 0, 8));
+
+        chatContainer.addView(card, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 12, 8));
+        scrollToBottom();
+
+        QuizGramLongNotesGenerator.generate40PageNotesAsync(context, topic, new QuizGramLongNotesGenerator.Listener() {
+            @Override
+            public void onProgress(int percent, String statusText) {
+                if (isDestroyed) return;
+                progressBar.setProgress(Math.max(1, Math.min(100, percent)));
+                statusView.setText(statusText);
+            }
+
+            @Override
+            public void onComplete(QuizGramPdfExporter.ExportResult result, int pageCount) {
+                if (isDestroyed) return;
+                if (result.success) {
+                    progressBar.setProgress(100);
+                    statusView.setText("Ready! " + pageCount + "-page Study Notes PDF saved to:\n" + result.displayPath);
+                    statusView.setTextColor(0xFF0F766E);
+                    TextView sharePdfBtn = new TextView(context);
+                    sharePdfBtn.setText("Open / Share PDF");
+                    sharePdfBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+                    sharePdfBtn.setTypeface(AndroidUtilities.bold());
+                    sharePdfBtn.setTextColor(Color.WHITE);
+                    sharePdfBtn.setGravity(Gravity.CENTER);
+                    sharePdfBtn.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(8));
+                    sharePdfBtn.setBackground(makeCardBackground(0xFF2B6CB0, 12, 0));
+                    sharePdfBtn.setOnClickListener(v -> QuizGramPdfExporter.sharePdf(context, result.uri, topic));
+                    card.addView(sharePdfBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+                    Toast.makeText(context, pageCount + "-page Notes PDF saved to Downloads!", Toast.LENGTH_LONG).show();
+                } else {
+                    statusView.setText("Error: " + result.error);
+                    statusView.setTextColor(0xFFD32F2F);
+                }
+                scrollToBottom();
+            }
+        });
+    }
+
     private void sendCurrentPrompt(Context context) {
         String prompt = inputField.getText().toString().trim();
         if (prompt.isEmpty()) {
+            return;
+        }
+        // Automatically generate seamless 40+ page PDF whenever user asks for notes
+        if (QuizGramLongNotesGenerator.looksLikeNotesRequest(prompt)) {
+            startSeamless40PageNotes(context, prompt);
             return;
         }
         inputField.setText("");
@@ -481,6 +591,23 @@ public class QuizGramAiActivity extends BaseFragment {
         body.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         body.setTextIsSelectable(true);
         body.setTag(meta);
+
+        // Save to Revision Notebook pill button
+        TextView saveBtn = new TextView(context);
+        saveBtn.setText("★");
+        saveBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
+        saveBtn.setTypeface(AndroidUtilities.bold());
+        saveBtn.setTextColor(0xFFF59E0B);
+        saveBtn.setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(2), AndroidUtilities.dp(6), AndroidUtilities.dp(2));
+        saveBtn.setContentDescription("Save to Notebook");
+        saveBtn.setOnClickListener(v -> {
+            String answer = body.getText().toString().trim();
+            if (answer.isEmpty() || answer.startsWith("Waiting for ")) return;
+            String shortTitle = askedPrompt.length() > 42 ? askedPrompt.substring(0, 39) + "..." : askedPrompt;
+            QuizGramStudyHub.saveNote(context, shortTitle, answer);
+            Toast.makeText(context, "Saved to Revision Notebook!", Toast.LENGTH_SHORT).show();
+        });
+        header.addView(saveBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 0, 4, 0));
 
         // Save as PDF pill button
         TextView pdfBtn = new TextView(context);

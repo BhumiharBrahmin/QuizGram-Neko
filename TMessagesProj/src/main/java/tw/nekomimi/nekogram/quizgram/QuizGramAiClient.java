@@ -128,7 +128,49 @@ public class QuizGramAiClient {
         AndroidUtilities.runOnUIThread(() -> callback.onResult(result));
     }
 
+    /**
+     * Synchronous helper for background multi-part study notes generation.
+     * Tries Gemini first, then OpenAI, then Meta — whichever API key is configured.
+     */
+    public static String askBestAvailableSync(Context context, String customSystemPrompt, String userPrompt) throws Exception {
+        String sys = TextUtils.isEmpty(customSystemPrompt) ? SYSTEM_PROMPT : customSystemPrompt;
+        Exception lastErr = null;
+
+        String gKey = QuizGramConfig.getGeminiKey(context);
+        if (!TextUtils.isEmpty(gKey)) {
+            try {
+                return callGemini(gKey, QuizGramConfig.getGeminiModel(context), userPrompt, sys);
+            } catch (Exception e) {
+                lastErr = e;
+            }
+        }
+        String oKey = QuizGramConfig.getOpenAiKey(context);
+        if (!TextUtils.isEmpty(oKey)) {
+            try {
+                return callOpenAiCompatible(QuizGramConfig.getOpenAiEndpoint(context), oKey, QuizGramConfig.getOpenAiModel(context), userPrompt, sys);
+            } catch (Exception e) {
+                lastErr = e;
+            }
+        }
+        String mKey = QuizGramConfig.getMetaKey(context);
+        if (!TextUtils.isEmpty(mKey)) {
+            try {
+                return callOpenAiCompatible(QuizGramConfig.getMetaEndpoint(context), mKey, QuizGramConfig.getMetaModel(context), userPrompt, sys);
+            } catch (Exception e) {
+                lastErr = e;
+            }
+        }
+        if (lastErr != null) {
+            throw lastErr;
+        }
+        throw new Exception("No AI API key configured. Tap Settings icon in QuizGram AI to add Gemini, OpenAI, or Meta key.");
+    }
+
     private static String callGemini(String apiKey, String rawModel, String prompt) throws Exception {
+        return callGemini(apiKey, rawModel, prompt, SYSTEM_PROMPT);
+    }
+
+    private static String callGemini(String apiKey, String rawModel, String prompt, String systemPrompt) throws Exception {
         String model = rawModel == null ? QuizGramConfig.DEFAULT_GEMINI_MODEL : rawModel.trim();
         if (model.startsWith("models/")) {
             model = model.substring("models/".length());
@@ -140,7 +182,7 @@ public class QuizGramAiClient {
                 + URLEncoder.encode(model, "UTF-8") + ":generateContent";
 
         JSONObject body = new JSONObject();
-        JSONObject sysParts = new JSONObject().put("text", SYSTEM_PROMPT);
+        JSONObject sysParts = new JSONObject().put("text", systemPrompt);
         body.put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysParts)));
         JSONObject userContent = new JSONObject()
                 .put("role", "user")
@@ -186,11 +228,15 @@ public class QuizGramAiClient {
     }
 
     private static String callOpenAiCompatible(String rawEndpoint, String apiKey, String model, String prompt) throws Exception {
+        return callOpenAiCompatible(rawEndpoint, apiKey, model, prompt, SYSTEM_PROMPT);
+    }
+
+    private static String callOpenAiCompatible(String rawEndpoint, String apiKey, String model, String prompt, String systemPrompt) throws Exception {
         String endpoint = normalizeChatCompletionsUrl(rawEndpoint);
         JSONObject body = new JSONObject();
         body.put("model", model);
         JSONArray messages = new JSONArray();
-        messages.put(new JSONObject().put("role", "system").put("content", SYSTEM_PROMPT));
+        messages.put(new JSONObject().put("role", "system").put("content", systemPrompt));
         messages.put(new JSONObject().put("role", "user").put("content", prompt));
         body.put("messages", messages);
 

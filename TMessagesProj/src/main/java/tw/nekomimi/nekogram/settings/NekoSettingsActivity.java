@@ -52,6 +52,9 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final int quizGramCacheLimitRow = rowId++;
     private final int quizGram120FpsRow = rowId++;
     private final int quizGramEditTabsRow = rowId++;
+    private final int quizGramTimerRow = rowId++;
+    private final int quizGramNotebookRow = rowId++;
+    private final int quizGramRecorderRow = rowId++;
     private final int generalRow = rowId++;
     private final int appearanceRow = rowId++;
     private final int chatRow = rowId++;
@@ -177,6 +180,9 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
                 .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramConfig.isForce120Fps(getParentActivity()))
                 .slug("quizgram_120fps"));
         items.add(UItem.asButtonSubtext(quizGramEditTabsRow, R.drawable.msg_edit, "Rename Top Folder Tabs", "Edit names of All Chats or any folder tab").slug("quizgram_edit_tabs"));
+        items.add(UItem.asButtonSubtext(quizGramTimerRow, R.drawable.msg_autodelete, "Study Focus Timer (Pomodoro)", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getStudyStatusSummary(getParentActivity())).slug("quizgram_timer"));
+        items.add(UItem.asButtonSubtext(quizGramNotebookRow, R.drawable.msg_saved, "Revision Notebook", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getSavedNotesCount(getParentActivity()) + " saved notes · Export PDF anytime").slug("quizgram_notebook"));
+        items.add(UItem.asButtonSubtext(quizGramRecorderRow, R.drawable.msg_calls, tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.isRecording() ? "Stop Audio Recording (● REC)" : "Record Lecture / Call Audio", "Saves .m4a directly to Downloads/").slug("quizgram_recorder"));
         items.add(UItem.asShadow("Custom crafted by Keshav Singh · Fast, Clean & Ad-Free"));
 
         items.add(UItem.asButton(generalRow, R.drawable.msg_media, LocaleController.getString(R.string.General)).slug("general"));
@@ -234,6 +240,21 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             listView.adapter.update(true);
         } else if (id == quizGramEditTabsRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showFolderTabsPickerDialog(this, () -> listView.adapter.update(true));
+        } else if (id == quizGramTimerRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showPomodoroDialog(this, () -> listView.adapter.update(true));
+        } else if (id == quizGramNotebookRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showNotebookDialog(this);
+        } else if (id == quizGramRecorderRow) {
+            android.app.Activity act = getParentActivity();
+            if (tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.isRecording()) {
+                tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.stopRecording(act);
+            } else if (act != null && androidx.core.content.ContextCompat.checkSelfPermission(act, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                androidx.core.app.ActivityCompat.requestPermissions(act, new String[]{android.Manifest.permission.RECORD_AUDIO}, tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.REQUEST_CODE_AUDIO);
+                android.widget.Toast.makeText(act, "Allow microphone permission, then tap again.", android.widget.Toast.LENGTH_SHORT).show();
+            } else {
+                tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.startRecording(act);
+            }
+            listView.adapter.update(true);
         } else if (id == chatRow) {
             presentFragment(new NekoChatSettingsActivity());
         } else if (id == generalRow) {

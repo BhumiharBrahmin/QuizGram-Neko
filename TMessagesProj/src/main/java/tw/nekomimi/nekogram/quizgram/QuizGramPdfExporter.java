@@ -53,6 +53,36 @@ public final class QuizGramPdfExporter {
     private QuizGramPdfExporter() {
     }
 
+    public static int countPages(String content) {
+        if (content == null || content.trim().isEmpty()) {
+            return 0;
+        }
+        int contentWidth = PAGE_WIDTH - (MARGIN_X * 2);
+        int maxContentHeight = PAGE_HEIGHT - MARGIN_TOP - MARGIN_BOTTOM;
+        TextPaint bodyPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        bodyPaint.setColor(0xFF1F2937);
+        bodyPaint.setTextSize(11.5f);
+        String normalized = content.replace("\r\n", "\n").replace("\r", "\n");
+        StaticLayout fullLayout = buildLayout(normalized, bodyPaint, contentWidth);
+        int totalLines = fullLayout.getLineCount();
+        int pages = 0;
+        int startLine = 0;
+        while (startLine < totalLines) {
+            int startY = fullLayout.getLineTop(startLine);
+            int endLine = startLine;
+            while (endLine < totalLines) {
+                int bottomY = fullLayout.getLineBottom(endLine);
+                if (endLine > startLine && (bottomY - startY) > maxContentHeight) {
+                    break;
+                }
+                endLine++;
+            }
+            startLine = endLine;
+            pages++;
+        }
+        return pages;
+    }
+
     public static ExportResult exportTextToPdf(Context context, String title, String content) {
         if (context == null || content == null || content.trim().isEmpty()) {
             return new ExportResult(false, null, null, "Nothing to export.");

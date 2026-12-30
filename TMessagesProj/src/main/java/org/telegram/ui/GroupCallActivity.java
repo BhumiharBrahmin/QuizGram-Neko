@@ -4691,6 +4691,12 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
         menuItemsContainer = new LinearLayout(context);
         menuItemsContainer.setOrientation(LinearLayout.HORIZONTAL);
+        menuItemsContainer.setGravity(Gravity.CENTER_VERTICAL);
+        try {
+            android.widget.TextView qgVcRecBtn = tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.createRecButton(context, parentActivity);
+            menuItemsContainer.addView(qgVcRecBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 30, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
+        } catch (Throwable ignored) {
+        }
         menuItemsContainer.addView(screenShareItem, LayoutHelper.createLinear(48, 48));
         menuItemsContainer.addView(pipItem, LayoutHelper.createLinear(48, 48));
         menuItemsContainer.addView(otherItem, LayoutHelper.createLinear(48, 48));

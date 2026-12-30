@@ -1155,6 +1155,12 @@ public class VoIPFragment implements
         frameLayout.addView(addIcon, LayoutHelper.createFrame(56, 56, Gravity.TOP | Gravity.RIGHT));
         ScaleStateListAnimator.apply(addIcon);
 
+        try {
+            android.widget.TextView qgRecBtn = tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.createRecButton(context, activity);
+            frameLayout.addView(qgRecBtn, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 30, Gravity.TOP | Gravity.RIGHT, 0, 13, 58, 0));
+        } catch (Throwable ignored) {
+        }
+
         backIcon = new ImageView(context);
         backIcon.setBackground(Theme.createSelectorDrawable(ColorUtils.setAlphaComponent(Color.WHITE, (int) (255 * 0.3f))));
         backIcon.setImageResource(R.drawable.msg_call_minimize_shadow);
