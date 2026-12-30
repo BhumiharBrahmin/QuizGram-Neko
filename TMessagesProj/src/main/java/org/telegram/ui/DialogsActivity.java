@@ -3198,8 +3198,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 // Apply subtle tablet horizontal margin layout mode cleanly
                 try {
                     int hp = dp(tw.nekomimi.nekogram.quizgram.QuizGramConfig.getLayoutHorizontalPaddingDp(getParentActivity()));
-                    if (listView != null && listView.getPaddingLeft() != hp) {
-                        listView.setPadding(hp, listView.getPaddingTop(), hp, listView.getPaddingBottom());
+                    if (viewPages != null) {
+                        for (int vp = 0; vp < viewPages.length; vp++) {
+                            if (viewPages[vp] != null && viewPages[vp].listView != null && viewPages[vp].listView.getPaddingLeft() != hp) {
+                                viewPages[vp].listView.setPadding(hp, viewPages[vp].listView.getPaddingTop(), hp, viewPages[vp].listView.getPaddingBottom());
+                            }
+                        }
                     }
                 } catch (Throwable ignored) {
                 }
