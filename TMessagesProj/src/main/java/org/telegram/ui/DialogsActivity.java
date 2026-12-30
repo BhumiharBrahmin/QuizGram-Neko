@@ -3175,34 +3175,34 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             qgTimerPill.setGravity(Gravity.CENTER);
             qgTimerPill.setSingleLine(true);
             qgTimerPill.setPadding(dp(9), dp(4), dp(9), dp(4));
+            final boolean[] qgLastRunning = new boolean[]{!tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning()};
+            final String[] qgLastPillText = new String[]{""};
+            final String[] qgLastTitle = new String[]{""};
             final Runnable qgUpdateTimerPill = () -> {
                 boolean running = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning();
-                qgTimerPill.setText(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getTimerShortLabel());
-                int bgColor = running ? 0x2610B981 : Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultIcon), 0.12f);
-                int fgColor = running ? 0xFF10B981 : getThemedColor(Theme.key_actionBarDefaultIcon);
-                qgTimerPill.setTextColor(fgColor);
-                qgTimerPill.setBackground(Theme.createRoundRectDrawable(dp(12), bgColor));
-                // Live Exam Countdown directly in Home header subtitle (when connected)
+                String pillTxt = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getTimerShortLabel();
+                if (!pillTxt.equals(qgLastPillText[0])) {
+                    qgLastPillText[0] = pillTxt;
+                    qgTimerPill.setText(pillTxt);
+                }
+                if (running != qgLastRunning[0]) {
+                    qgLastRunning[0] = running;
+                    int bgColor = running ? 0x2610B981 : Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultIcon), 0.12f);
+                    int fgColor = running ? 0xFF10B981 : getThemedColor(Theme.key_actionBarDefaultIcon);
+                    qgTimerPill.setTextColor(fgColor);
+                    qgTimerPill.setBackground(Theme.createRoundRectDrawable(dp(12), bgColor));
+                }
+                // Replace top-left "QuizGram" title with stacked Exam Date (top) & live Timer (bottom)
                 try {
-                    if (actionBar != null && tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.hasExamCountdown(getParentActivity())) {
+                    if (actionBar != null) {
                         int st = ConnectionsManager.getInstance(currentAccount).getConnectionState();
                         if (st == ConnectionsManager.ConnectionStateConnected) {
-                            String cd = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getLiveCountdownHeader(getParentActivity());
-                            if (!cd.isEmpty()) {
-                                actionBar.setSubtitle(cd);
+                            String newTitle = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getExamTitleWithDate(getParentActivity());
+                            if (!newTitle.equals(qgLastTitle[0])) {
+                                qgLastTitle[0] = newTitle;
+                                actionBar.setTitle(newTitle);
                             }
-                        }
-                    }
-                } catch (Throwable ignored) {
-                }
-                // Apply subtle tablet horizontal margin layout mode cleanly
-                try {
-                    int hp = dp(tw.nekomimi.nekogram.quizgram.QuizGramConfig.getLayoutHorizontalPaddingDp(getParentActivity()));
-                    if (viewPages != null) {
-                        for (int vp = 0; vp < viewPages.length; vp++) {
-                            if (viewPages[vp] != null && viewPages[vp].listView != null && viewPages[vp].listView.getPaddingLeft() != hp) {
-                                viewPages[vp].listView.setPadding(hp, viewPages[vp].listView.getPaddingTop(), hp, viewPages[vp].listView.getPaddingBottom());
-                            }
+                            actionBar.setSubtitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getExamTimerOnly(getParentActivity()));
                         }
                     }
                 } catch (Throwable ignored) {
@@ -13855,8 +13855,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }));
         io.add(R.drawable.msg_groups, "Focus Allowed Chats", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showFocusAllowedChatsDialog(DialogsActivity.this, currentAccount, null));
-        io.add(R.drawable.msg_customize, "Tablet & App Layout", () ->
-                tw.nekomimi.nekogram.quizgram.QuizGramConfig.showAppLayoutDialog(DialogsActivity.this, null));
         io.add(R.drawable.msg_edit, "Edit Bottom Tabs", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramConfig.showBottomTabsEditorDialog(DialogsActivity.this, null));
         io.add(R.drawable.msg_cancel, "Kill Switch (Fresh Close)", () ->

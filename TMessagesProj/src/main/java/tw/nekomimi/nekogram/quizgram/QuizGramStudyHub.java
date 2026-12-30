@@ -409,25 +409,62 @@ public final class QuizGramStudyHub {
 
     // ---- Live Exam Countdown (Days HH:MM:SS) ----
 
-    public static boolean hasExamCountdown(Context ctx) {
-        return ctx != null && prefs(ctx).getLong(KEY_EXAM_TARGET_MS, 0L) > 0L;
+    private static long getDefaultExamTargetMs() {
+        Calendar cal = Calendar.getInstance();
+        cal.set(2027, Calendar.APRIL, 24, 9, 0, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        return cal.getTimeInMillis();
     }
 
-    public static String getLiveCountdownHeader(Context ctx) {
-        if (ctx == null) return "";
-        long target = prefs(ctx).getLong(KEY_EXAM_TARGET_MS, 0L);
-        if (target <= 0L) return "";
-        String name = prefs(ctx).getString(KEY_EXAM_NAME, "Exam");
-        long diff = target - System.currentTimeMillis();
+    public static long getEffectiveExamTargetMs(Context ctx) {
+        if (ctx == null) return getDefaultExamTargetMs();
+        long saved = prefs(ctx).getLong(KEY_EXAM_TARGET_MS, 0L);
+        return saved > 0L ? saved : getDefaultExamTargetMs();
+    }
+
+    public static String getEffectiveExamName(Context ctx) {
+        if (ctx == null) return "BPSC TRE 4.0";
+        String n = prefs(ctx).getString(KEY_EXAM_NAME, "BPSC TRE 4.0");
+        return (n == null || n.trim().isEmpty()) ? "BPSC TRE 4.0" : n.trim();
+    }
+
+    public static boolean hasExamCountdown(Context ctx) {
+        return ctx != null;
+    }
+
+    private static volatile long cachedTitleMs = -1L;
+    private static volatile String cachedTitleName = "";
+    private static volatile String cachedTitleResult = "";
+
+    public static String getExamTitleWithDate(Context ctx) {
+        String name = getEffectiveExamName(ctx);
+        long targetMs = getEffectiveExamTargetMs(ctx);
+        if (targetMs == cachedTitleMs && name.equals(cachedTitleName) && !cachedTitleResult.isEmpty()) {
+            return cachedTitleResult;
+        }
+        String dateStr = new SimpleDateFormat("dd MMM yyyy", Locale.US).format(new Date(targetMs));
+        cachedTitleMs = targetMs;
+        cachedTitleName = name;
+        cachedTitleResult = name + " · " + dateStr;
+        return cachedTitleResult;
+    }
+
+    public static String getExamTimerOnly(Context ctx) {
+        long diff = getEffectiveExamTargetMs(ctx) - System.currentTimeMillis();
         if (diff <= 0L) {
-            return name + " · Completed";
+            return "Exam Day!";
         }
         long totalSec = diff / 1000L;
         long days = totalSec / 86400L;
         long hours = (totalSec % 86400L) / 3600L;
         long mins = (totalSec % 3600L) / 60L;
         long secs = totalSec % 60L;
-        return String.format(Locale.US, "%s · %dd %02d:%02d:%02d", name, days, hours, mins, secs);
+        return String.format(Locale.US, "%dd %02d:%02d:%02d", days, hours, mins, secs);
+    }
+
+    public static String getLiveCountdownHeader(Context ctx) {
+        if (ctx == null) return "";
+        return getEffectiveExamName(ctx) + " · " + getExamTimerOnly(ctx);
     }
 
     public static String getExamCountdownShort(Context ctx) {

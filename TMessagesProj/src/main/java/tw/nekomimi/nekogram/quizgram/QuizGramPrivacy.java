@@ -229,6 +229,10 @@ public final class QuizGramPrivacy {
         } catch (Throwable ignored) {
         }
         try {
+            QuizGramCrashGuard.clearReports(activity);
+        } catch (Throwable ignored) {
+        }
+        try {
             if (activity != null) {
                 activity.finishAffinity();
             }

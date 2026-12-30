@@ -54,7 +54,6 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final int quizGram120FpsRow = rowId++;
     private final int quizGramEditTabsRow = rowId++;
     private final int quizGramBottomTabsRow = rowId++;
-    private final int quizGramLayoutRow = rowId++;
     private final int quizGramFocusChatsRow = rowId++;
     private final int quizGramTimerRow = rowId++;
     private final int quizGramNotebookRow = rowId++;
@@ -190,7 +189,6 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("Appearance & Layout"));
-        items.add(UItem.asButtonSubtext(quizGramLayoutRow, R.drawable.msg_theme, "Tablet & App Layout", tw.nekomimi.nekogram.quizgram.QuizGramConfig.getAppLayoutLabel(getParentActivity())).slug("quizgram_layout"));
         items.add(UItem.asButtonSubtext(quizGramBottomTabsRow, R.drawable.msg_customize, "Bottom Navigation Tabs", "Show, hide or reorder tabs").slug("quizgram_bottom_tabs"));
         items.add(UItem.asButtonSubtext(quizGramEditTabsRow, R.drawable.msg_edit, "Top Folder Tab Names", "Rename any folder tab").slug("quizgram_edit_tabs"));
         items.add(UItem.asCheck(quizGramHideDmRow, "Hide Personal Chats", "Show only groups, channels, bots & Saved Messages")
@@ -269,8 +267,6 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showFolderTabsPickerDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramBottomTabsRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showBottomTabsEditorDialog(this, null);
-        } else if (id == quizGramLayoutRow) {
-            tw.nekomimi.nekogram.quizgram.QuizGramConfig.showAppLayoutDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramFocusChatsRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showFocusAllowedChatsDialog(this, currentAccount, () -> listView.adapter.update(true));
         } else if (id == quizGramTimerRow) {
