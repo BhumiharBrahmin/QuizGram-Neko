@@ -153,7 +153,7 @@ public final class QuizGramCacheManager {
                 FileLoader.MEDIA_DIR_VIDEO_PUBLIC,
                 FileLoader.MEDIA_DIR_AUDIO,
                 FileLoader.MEDIA_DIR_DOCUMENT,
-                FileLoader.MEDIA_DIR_DOCUMENT_PUBLIC,
+                FileLoader.MEDIA_DIR_STORIES,
                 FileLoader.MEDIA_DIR_CACHE,
                 FileLoader.MEDIA_DIR_FILES
         };
