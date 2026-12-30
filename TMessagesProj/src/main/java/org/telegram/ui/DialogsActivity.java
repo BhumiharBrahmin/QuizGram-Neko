@@ -3532,16 +3532,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 @Override
                 protected void onDefaultTabMoved() {
-                    if (!getMessagesController().premiumFeaturesBlocked()) {
-                        try {
-                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-                        } catch (Exception ignore) {}
-                        topBulletin = BulletinFactory.of(DialogsActivity.this).createSimpleBulletin(R.raw.filter_reorder, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.LimitReachedReorderFolder, LocaleController.getString(R.string.FilterAllChats))), LocaleController.getString(R.string.PremiumMore), Bulletin.DURATION_PROLONG, () -> {
-                            showDialog(new PremiumFeatureBottomSheet(DialogsActivity.this, PremiumPreviewFragment.PREMIUM_FEATURE_ADVANCED_CHAT_MANAGEMENT, true));
-                            filterTabsView.setIsEditing(false);
-                            showDoneItem(false);
-                        }).show(true);
-                    }
+                    // Unlocked in QuizGram: All Chats tab can be moved freely without Premium.
                 }
             };
             filterTabsView.setVisibility(View.GONE);
@@ -6946,11 +6937,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 for (int a = 0, N = filters.size(); a < N; a++) {
                     if (filters.get(a).isDefault()) {
                         String allTitle = tw.nekomimi.nekogram.quizgram.QuizGramConfig.getCustomTabTitle(getParentActivity(), 0, LocaleController.getString(R.string.FilterAllChats));
-                        if (!NekoConfig.hideAllTab) filterTabsView.addTab(a, 0, allTitle, FolderIconHelper.EMOTICON_ALL, null, false, true, filters.get(a).locked);
+                        if (!NekoConfig.hideAllTab) filterTabsView.addTab(a, 0, allTitle, FolderIconHelper.EMOTICON_ALL, null, false, true, false);
                     } else {
                         final MessagesController.DialogFilter filter = filters.get(a);
                         String customTitle = tw.nekomimi.nekogram.quizgram.QuizGramConfig.getCustomTabTitle(getParentActivity(), filter.localId, filter.name);
-                        filterTabsView.addTab(a, filter.localId, customTitle, filter.emoticon == null ? FolderIconHelper.EMOTICON_CUSTOM : filter.emoticon, filter.entities, filter.title_noanimate, false, filters.get(a).locked);
+                        filterTabsView.addTab(a, filter.localId, customTitle, filter.emoticon == null ? FolderIconHelper.EMOTICON_CUSTOM : filter.emoticon, filter.entities, filter.title_noanimate, false, false);
                     }
                 }
                 if (NekoConfig.hideAllTab && stableId <= 0) {

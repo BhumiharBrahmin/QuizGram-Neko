@@ -1717,9 +1717,11 @@ public class FilterTabsView extends FrameLayout {
             if (firstTab != null || NekoConfig.hideAllTab) {
                 int trueTabsWidth;
                 if (!NekoConfig.hideAllTab) {
-                    firstTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
+                    String allFull = tw.nekomimi.nekogram.quizgram.QuizGramConfig.getCustomTabTitle(getContext(), 0, LocaleController.getString(R.string.FilterAllChats));
+                    String allShort = tw.nekomimi.nekogram.quizgram.QuizGramConfig.getCustomTabTitle(getContext(), 0, LocaleController.getString(R.string.FilterAllChatsShort));
+                    firstTab.setTitle(allFull, null, false);
                     int tabWidth = firstTab.getWidth(false);
-                    firstTab.setTitle(allTabsWidth > width ? LocaleController.getString(R.string.FilterAllChatsShort) : LocaleController.getString(R.string.FilterAllChats), null, false);
+                    firstTab.setTitle(allTabsWidth > width ? allShort : allFull, null, false);
                     trueTabsWidth = allTabsWidth - tabWidth;
                     trueTabsWidth += firstTab.getWidth(false);
                 } else {
@@ -1906,7 +1908,7 @@ public class FilterTabsView extends FrameLayout {
                 allTabsWidth = 0;
                 final FilterTabsView.Tab defaultTab = findDefaultTab();
                 if (defaultTab != null) {
-                    defaultTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
+                    defaultTab.setTitle(tw.nekomimi.nekogram.quizgram.QuizGramConfig.getCustomTabTitle(getContext(), 0, LocaleController.getString(R.string.FilterAllChats)), null, false);
                 }
                 for (int b = 0; b < N; b++) {
                     allTabsWidth += tabs.get(b).getWidth(true) + dp(TAB_PADDING_WIDTH);
@@ -1942,7 +1944,7 @@ public class FilterTabsView extends FrameLayout {
             allTabsWidth = 0;
             final FilterTabsView.Tab defaultTab = findDefaultTab();
             if (defaultTab != null) {
-                defaultTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
+                defaultTab.setTitle(tw.nekomimi.nekogram.quizgram.QuizGramConfig.getCustomTabTitle(getContext(), 0, LocaleController.getString(R.string.FilterAllChats)), null, false);
             }
             for (int b = 0, N = tabs.size(); b < N; b++) {
                 allTabsWidth += tabs.get(b).getWidth(true) + dp(TAB_PADDING_WIDTH);
@@ -2115,7 +2117,7 @@ public class FilterTabsView extends FrameLayout {
 
         @Override
         public int getMovementFlags(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
-            if (!NekoConfig.hideAllTab && MessagesController.getInstance(UserConfig.selectedAccount).premiumFeaturesBlocked() && (!isEditing || (viewHolder.getAdapterPosition() == 0 && tabs.get(0).isDefault && !UserConfig.getInstance(UserConfig.selectedAccount).isPremium()))) {
+            if (!isEditing) {
                 return makeMovementFlags(0, 0);
             }
             return makeMovementFlags(ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0);
@@ -2123,25 +2125,12 @@ public class FilterTabsView extends FrameLayout {
 
         @Override
         public boolean onMove(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder source, @NonNull RecyclerView.ViewHolder target) {
-            if (!NekoConfig.hideAllTab && MessagesController.getInstance(UserConfig.selectedAccount).premiumFeaturesBlocked() && ((source.getAdapterPosition() == 0 || target.getAdapterPosition() == 0) && !UserConfig.getInstance(UserConfig.selectedAccount).isPremium())) {
-                return false;
-            }
             adapter.swapElements(source.getAdapterPosition(), target.getAdapterPosition());
             return true;
         }
 
         private final Runnable resetDefaultPosition = () ->  {
-            if (UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
-                return;
-            }
-            for (int i = 0; i < tabs.size(); ++i) {
-                if (tabs.get(i).isDefault && i != 0) {
-                    adapter.moveElementToStart(i);
-                    listView.scrollToPosition(0);
-                    onDefaultTabMoved();
-                    break;
-                }
-            }
+            // Unlocked in QuizGram: All Chats tab can stay at any position.
         };
 
         @Override

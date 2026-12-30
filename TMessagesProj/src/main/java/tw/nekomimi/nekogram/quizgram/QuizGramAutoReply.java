@@ -1,0 +1,624 @@
+package tw.nekomimi.nekogram.quizgram;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.ConnectionsManager;
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.SendMessagesHelper;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.EditTextBoldCursor;
+import org.telegram.ui.Components.LayoutHelper;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Manual ON/OFF AI Auto-Reply for incoming personal DMs.
+ * Features:
+ * - Only replies when explicitly turned ON by Keshav
+ * - Global briefing / instructions (tell AI what to say before leaving)
+ * - Per-person custom rules (match by name/username -> custom tone/instructions)
+ * - Optional time schedule (e.g. only between 22:00 and 07:00)
+ * - "Talk Like Me" mode (reads a few recent outgoing messages in that chat to mirror Keshav's tone)
+ * - Uses user's own locally stored Gemini / OpenAI / Meta API keys
+ */
+public final class QuizGramAutoReply {
+
+    private static final String PREFS = "quizgram_auto_reply";
+    private static final String KEY_ENABLED = "enabled";
+    private static final String KEY_ONLY_OFFLINE = "only_offline";
+    private static final String KEY_TALK_LIKE_ME = "talk_like_me";
+    private static final String KEY_ADD_TAG = "add_ai_tag";
+    private static final String KEY_COOLDOWN_MIN = "cooldown_minutes";
+    private static final String KEY_PERSONA = "custom_persona";
+    private static final String KEY_RULES_JSON = "contact_rules_json";
+    private static final String KEY_START_HOUR = "schedule_start_hour"; // -1 = always while ON
+    private static final String KEY_END_HOUR = "schedule_end_hour";
+    private static final String KEY_LOG = "reply_log";
+
+    private static final int MAX_MESSAGE_AGE_SECONDS = 180;
+    private static final String DEFAULT_PERSONA =
+            "You are replying on behalf of Keshav Singh. Reply briefly (1-2 short natural sentences) in the same language as the sender (Hindi, Hinglish, or English). "
+            + "Let them know Keshav is busy/studying right now and will message personally soon.";
+
+    private static final HashMap<Long, Long> lastReplyElapsedByDialog = new HashMap<>();
+    private static final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "QuizGram-AutoReply");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private QuizGramAutoReply() {
+    }
+
+    private static SharedPreferences getPrefs() {
+        Context ctx = ApplicationLoader.applicationContext;
+        if (ctx == null) return null;
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    public static boolean isEnabled() {
+        SharedPreferences p = getPrefs();
+        return p != null && p.getBoolean(KEY_ENABLED, false);
+    }
+
+    public static void setEnabled(boolean v) {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putBoolean(KEY_ENABLED, v).apply();
+    }
+
+    public static boolean isOnlyWhenOffline() {
+        SharedPreferences p = getPrefs();
+        return p == null || p.getBoolean(KEY_ONLY_OFFLINE, true);
+    }
+
+    public static void setOnlyWhenOffline(boolean v) {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putBoolean(KEY_ONLY_OFFLINE, v).apply();
+    }
+
+    public static boolean isTalkLikeMe() {
+        SharedPreferences p = getPrefs();
+        return p == null || p.getBoolean(KEY_TALK_LIKE_ME, true);
+    }
+
+    public static void setTalkLikeMe(boolean v) {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putBoolean(KEY_TALK_LIKE_ME, v).apply();
+    }
+
+    public static boolean isAddTag() {
+        SharedPreferences p = getPrefs();
+        return p != null && p.getBoolean(KEY_ADD_TAG, false);
+    }
+
+    public static void setAddTag(boolean v) {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putBoolean(KEY_ADD_TAG, v).apply();
+    }
+
+    public static int getCooldownMinutes() {
+        SharedPreferences p = getPrefs();
+        return p != null ? p.getInt(KEY_COOLDOWN_MIN, 5) : 5;
+    }
+
+    public static void setCooldownMinutes(int minutes) {
+        SharedPreferences p = getPrefs();
+        if (p != null) p.edit().putInt(KEY_COOLDOWN_MIN, Math.max(1, minutes)).apply();
+    }
+
+    public static int getStartHour() {
+        SharedPreferences p = getPrefs();
+        return p != null ? p.getInt(KEY_START_HOUR, -1) : -1;
+    }
+
+    public static int getEndHour() {
+        SharedPreferences p = getPrefs();
+        return p != null ? p.getInt(KEY_END_HOUR, -1) : -1;
+    }
+
+    public static void setSchedule(int startHour, int endHour) {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            p.edit()
+                    .putInt(KEY_START_HOUR, startHour)
+                    .putInt(KEY_END_HOUR, endHour)
+                    .apply();
+        }
+    }
+
+    public static String getScheduleLabel() {
+        int s = getStartHour();
+        int e = getEndHour();
+        if (s < 0 || e < 0) return "Always while ON";
+        return String.format(Locale.US, "%02d:00 → %02d:00", s, e);
+    }
+
+    private static boolean isInsideSchedule() {
+        int s = getStartHour();
+        int e = getEndHour();
+        if (s < 0 || e < 0 || s == e) return true;
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        if (s < e) {
+            return hour >= s && hour < e;
+        }
+        // Overnight window (e.g. 22:00 -> 07:00)
+        return hour >= s || hour < e;
+    }
+
+    public static String getPersona() {
+        SharedPreferences p = getPrefs();
+        if (p == null) return DEFAULT_PERSONA;
+        String val = p.getString(KEY_PERSONA, "");
+        return TextUtils.isEmpty(val) ? DEFAULT_PERSONA : val;
+    }
+
+    public static void setPersona(String persona) {
+        SharedPreferences p = getPrefs();
+        if (p == null) return;
+        p.edit().putString(KEY_PERSONA, persona == null ? "" : persona.trim()).apply();
+    }
+
+    public static int getRulesCount() {
+        try {
+            SharedPreferences p = getPrefs();
+            if (p == null) return 0;
+            return new JSONArray(p.getString(KEY_RULES_JSON, "[]")).length();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static String findRuleForSender(String fullName, String username) {
+        try {
+            SharedPreferences p = getPrefs();
+            if (p == null) return null;
+            JSONArray arr = new JSONArray(p.getString(KEY_RULES_JSON, "[]"));
+            String nLow = fullName != null ? fullName.toLowerCase(Locale.US) : "";
+            String uLow = username != null ? username.toLowerCase(Locale.US) : "";
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                String target = o.optString("who", "").trim().toLowerCase(Locale.US);
+                if (target.startsWith("@")) target = target.substring(1);
+                if (target.isEmpty()) continue;
+                if (nLow.contains(target) || (!uLow.isEmpty() && uLow.contains(target))) {
+                    return o.optString("rule", "");
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    public static String getSummaryStatus() {
+        if (!isEnabled()) {
+            return "OFF · Rules: " + getRulesCount() + " · Tap to set up & enable";
+        }
+        String mode = isTalkLikeMe() ? "Talk Like Me" : "Assistant";
+        return "ON · " + mode + " · " + getScheduleLabel() + " · Rules: " + getRulesCount();
+    }
+
+    public static void onNewMessages(MessagesController mc, int account, long dialogId, ArrayList<MessageObject> messages) {
+        if (!isEnabled() || !isInsideSchedule() || mc == null || messages == null || messages.isEmpty()) {
+            return;
+        }
+        if (!DialogObject.isUserDialog(dialogId)) {
+            return;
+        }
+        long selfId = UserConfig.getInstance(account).getClientUserId();
+        if (dialogId == selfId) {
+            return;
+        }
+        TLRPC.User sender = mc.getUser(dialogId);
+        if (sender == null || sender.bot || sender.self || sender.deleted) {
+            return;
+        }
+
+        boolean appInBackground = !ApplicationLoader.isScreenOn || ApplicationLoader.mainInterfacePaused;
+        if (isOnlyWhenOffline() && !appInBackground && !QuizGramPrivacy.isKeepOffline()) {
+            return;
+        }
+
+        int nowSec = ConnectionsManager.getInstance(account).getCurrentTime();
+        MessageObject candidate = null;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            MessageObject m = messages.get(i);
+            if (m == null || m.messageOwner == null || m.isOut() || m.messageOwner.out) {
+                continue;
+            }
+            String text = m.messageOwner.message;
+            if (TextUtils.isEmpty(text) || text.trim().isEmpty()) {
+                continue;
+            }
+            if (nowSec > 0 && Math.abs(nowSec - m.messageOwner.date) > MAX_MESSAGE_AGE_SECONDS) {
+                continue;
+            }
+            candidate = m;
+            break;
+        }
+        if (candidate == null) {
+            return;
+        }
+
+        long nowMs = System.currentTimeMillis();
+        long cooldownMs = getCooldownMinutes() * 60L * 1000L;
+        synchronized (lastReplyElapsedByDialog) {
+            Long last = lastReplyElapsedByDialog.get(dialogId);
+            if (last != null && (nowMs - last) < cooldownMs) {
+                return;
+            }
+            lastReplyElapsedByDialog.put(dialogId, nowMs);
+        }
+
+        final String incomingText = candidate.messageOwner.message.trim();
+        final String senderName = buildName(sender);
+        final String username = sender.username != null ? sender.username : "";
+        final String contactRule = findRuleForSender(senderName, username);
+        final String styleSamples = isTalkLikeMe() ? collectMyStyleSamples(mc, dialogId) : "";
+        final Context appCtx = ApplicationLoader.applicationContext;
+        if (appCtx == null) {
+            return;
+        }
+
+        executor.execute(() -> {
+            try {
+                StringBuilder sys = new StringBuilder();
+                sys.append(getPersona());
+                if (!TextUtils.isEmpty(contactRule)) {
+                    sys.append("\n\nSPECIAL INSTRUCTION FOR ").append(senderName).append(": ").append(contactRule);
+                }
+                if (!TextUtils.isEmpty(styleSamples)) {
+                    sys.append("\n\nTALK LIKE KESHAV: Mimic Keshav's exact texting tone, sentence length, language mix, and warmth based on these recent messages Keshav sent to this person (do NOT repeat them verbatim, just match the style):\n")
+                            .append(styleSamples);
+                }
+
+                String prompt = "Incoming message from " + senderName + ":\n\"" + incomingText + "\"\n\nWrite the reply text ONLY (no quotes, no explanation):";
+                String aiReply = QuizGramAiClient.askBestAvailableSync(appCtx, sys.toString(), prompt);
+                if (TextUtils.isEmpty(aiReply)) {
+                    return;
+                }
+                final String finalReply = isAddTag()
+                        ? "🤖 [Auto-Reply] " + aiReply.trim()
+                        : aiReply.trim();
+
+                AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(
+                                finalReply, dialogId, null, null, null, false, null, null, null, true, 0, 0, null, false
+                        );
+                        SendMessagesHelper.getInstance(account).sendMessage(params);
+                        appendLog(senderName, incomingText, finalReply);
+                    } catch (Throwable ignored) {
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    private static String collectMyStyleSamples(MessagesController mc, long dialogId) {
+        try {
+            ArrayList<MessageObject> list = mc.dialogMessage.get(dialogId);
+            if (list == null || list.isEmpty()) return "";
+            StringBuilder sb = new StringBuilder();
+            int count = 0;
+            for (int i = 0; i < list.size() && count < 6; i++) {
+                MessageObject m = list.get(i);
+                if (m == null || m.messageOwner == null || !(m.isOut() || m.messageOwner.out)) {
+                    continue;
+                }
+                String txt = m.messageOwner.message;
+                if (TextUtils.isEmpty(txt) || txt.trim().length() < 2) continue;
+                sb.append("- ").append(trim(txt, 90)).append('\n');
+                count++;
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static String buildName(TLRPC.User u) {
+        String f = u.first_name != null ? u.first_name : "";
+        String l = u.last_name != null ? u.last_name : "";
+        String full = (f + " " + l).trim();
+        return full.isEmpty() ? "Friend" : full;
+    }
+
+    private static void appendLog(String sender, String incoming, String reply) {
+        SharedPreferences p = getPrefs();
+        if (p == null) return;
+        String stamp = new SimpleDateFormat("dd MMM, hh:mm a", Locale.US).format(new Date());
+        String entry = "[" + stamp + "] " + sender + ": " + trim(incoming, 60) + "\n→ " + trim(reply, 120) + "\n\n";
+        String prev = p.getString(KEY_LOG, "");
+        String next = entry + prev;
+        if (next.length() > 4000) {
+            next = next.substring(0, 4000);
+        }
+        p.edit().putString(KEY_LOG, next).apply();
+    }
+
+    private static String trim(String s, int max) {
+        if (s == null) return "";
+        String one = s.replace('\n', ' ').trim();
+        return one.length() > max ? one.substring(0, max) + "..." : one;
+    }
+
+    public static void showSettingsDialog(BaseFragment fragment, Runnable onChanged) {
+        if (fragment == null) return;
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+
+        CharSequence[] items = {
+                badge(isEnabled()) + "  Enable AI Auto-Reply (DMs Only)",
+                badge(isTalkLikeMe()) + "  Talk Like Me Mode (Mirror My Tone)",
+                badge(isOnlyWhenOffline()) + "  Only When Offline / App in Background",
+                badge(isAddTag()) + "  Add '🤖 [Auto-Reply]' Tag",
+                "✍️  Set My Instructions / Briefing (What to tell)",
+                "👤  Per-Person Rules (" + getRulesCount() + " saved)",
+                "🕒  Schedule: " + getScheduleLabel() + " (Tap to change)",
+                "⏱  Cooldown per chat: " + getCooldownMinutes() + " min (Tap to cycle)",
+                "📋  View Sent Auto-Reply Log",
+                "🔑  Configure AI API Keys (Gemini / OpenAI / Meta)"
+        };
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("AI Auto-Reply · Keshav Singh");
+        builder.setItems(items, (dialog, which) -> {
+            switch (which) {
+                case 0:
+                    if (!isEnabled() && QuizGramConfig.countConfiguredAiProviders(activity) == 0) {
+                        Toast.makeText(activity, "Add at least 1 AI API key first (Gemini / OpenAI / Meta).", Toast.LENGTH_LONG).show();
+                        QuizGramConfig.showAiKeysDialog(fragment, null);
+                        return;
+                    }
+                    setEnabled(!isEnabled());
+                    break;
+                case 1:
+                    setTalkLikeMe(!isTalkLikeMe());
+                    break;
+                case 2:
+                    setOnlyWhenOffline(!isOnlyWhenOffline());
+                    break;
+                case 3:
+                    setAddTag(!isAddTag());
+                    break;
+                case 4:
+                    showPersonaDialog(fragment, onChanged);
+                    return;
+                case 5:
+                    showContactRulesDialog(fragment, onChanged);
+                    return;
+                case 6: {
+                    int s = getStartHour();
+                    if (s < 0) setSchedule(22, 7);       // Night 10 PM -> 7 AM
+                    else if (s == 22) setSchedule(8, 20); // Study Day 8 AM -> 8 PM
+                    else if (s == 8) setSchedule(9, 17);  // Class 9 AM -> 5 PM
+                    else setSchedule(-1, -1);             // Always while ON
+                    break;
+                }
+                case 7: {
+                    int c = getCooldownMinutes();
+                    setCooldownMinutes(c == 1 ? 5 : (c == 5 ? 15 : (c == 15 ? 30 : 1)));
+                    break;
+                }
+                case 8:
+                    showLogDialog(fragment);
+                    return;
+                case 9:
+                    QuizGramConfig.showAiKeysDialog(fragment, null);
+                    return;
+            }
+            if (onChanged != null) onChanged.run();
+            showSettingsDialog(fragment, onChanged);
+        });
+        builder.setPositiveButton("Done", null);
+        fragment.showDialog(builder.create());
+    }
+
+    private static void showPersonaDialog(BaseFragment fragment, Runnable onChanged) {
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(10), AndroidUtilities.dp(20), AndroidUtilities.dp(6));
+
+        TextView note = new TextView(activity);
+        note.setText("Tell QuizGram what to say & how to talk while Auto-Reply is ON:");
+        note.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        note.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        box.addView(note, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+
+        EditTextBoldCursor input = new EditTextBoldCursor(activity);
+        input.setText(getPersona());
+        input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        input.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        input.setCursorColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        input.setBackgroundDrawable(Theme.createEditTextDrawable(activity, false));
+        box.addView(input, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Global Auto-Reply Instructions");
+        builder.setView(box);
+        builder.setPositiveButton("Save", (d, w) -> {
+            setPersona(input.getText().toString());
+            Toast.makeText(activity, "Instructions saved!", Toast.LENGTH_SHORT).show();
+            if (onChanged != null) onChanged.run();
+        });
+        builder.setNeutralButton("Reset", (d, w) -> {
+            setPersona("");
+            Toast.makeText(activity, "Reset to default.", Toast.LENGTH_SHORT).show();
+            if (onChanged != null) onChanged.run();
+        });
+        builder.setNegativeButton("Cancel", null);
+        fragment.showDialog(builder.create());
+    }
+
+    private static void showContactRulesDialog(BaseFragment fragment, Runnable onChanged) {
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+        SharedPreferences p = getPrefs();
+        if (p == null) return;
+
+        final StringBuilder listText = new StringBuilder();
+        int count = 0;
+        try {
+            JSONArray arr = new JSONArray(p.getString(KEY_RULES_JSON, "[]"));
+            count = arr.length();
+            for (int i = 0; i < count; i++) {
+                JSONObject o = arr.getJSONObject(i);
+                listText.append("• ").append(o.optString("who", "")).append(": ")
+                        .append(o.optString("rule", "")).append("\n\n");
+            }
+        } catch (Throwable ignored) {
+        }
+
+        ScrollView scroll = new ScrollView(activity);
+        TextView tv = new TextView(activity);
+        int pad = AndroidUtilities.dp(20);
+        tv.setPadding(pad, pad / 2, pad, pad / 2);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+        tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        tv.setText(count == 0
+                ? "No per-person rules yet.\nTap '+ Add Rule' to tell AI how to talk to a specific person (e.g. Mom, Rahul, @username)."
+                : listText.toString());
+        scroll.addView(tv);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Per-Person Rules (" + count + ")");
+        builder.setView(scroll);
+        builder.setPositiveButton("+ Add Rule", (d, w) -> showAddRuleDialog(fragment, onChanged));
+        if (count > 0) {
+            builder.setNeutralButton("Clear All", (d, w) -> {
+                p.edit().putString(KEY_RULES_JSON, "[]").apply();
+                Toast.makeText(activity, "All contact rules cleared.", Toast.LENGTH_SHORT).show();
+                if (onChanged != null) onChanged.run();
+            });
+        }
+        builder.setNegativeButton("Close", null);
+        fragment.showDialog(builder.create());
+    }
+
+    private static void showAddRuleDialog(BaseFragment fragment, Runnable onChanged) {
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+        SharedPreferences p = getPrefs();
+        if (p == null) return;
+
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(10), AndroidUtilities.dp(20), AndroidUtilities.dp(6));
+
+        TextView l1 = new TextView(activity);
+        l1.setText("Person's name or @username:");
+        l1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
+        l1.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        box.addView(l1);
+
+        EditTextBoldCursor whoInput = new EditTextBoldCursor(activity);
+        whoInput.setHint("e.g. Rahul or @rahul123");
+        whoInput.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
+        whoInput.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        whoInput.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText));
+        whoInput.setSingleLine(true);
+        whoInput.setBackgroundDrawable(Theme.createEditTextDrawable(activity, false));
+        box.addView(whoInput, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 2, 0, 10));
+
+        TextView l2 = new TextView(activity);
+        l2.setText("How should AI talk to them?");
+        l2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
+        l2.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        box.addView(l2);
+
+        EditTextBoldCursor ruleInput = new EditTextBoldCursor(activity);
+        ruleInput.setHint("e.g. Talk casually in Hinglish, say I'll call after 8 PM");
+        ruleInput.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        ruleInput.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        ruleInput.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText));
+        ruleInput.setBackgroundDrawable(Theme.createEditTextDrawable(activity, false));
+        box.addView(ruleInput, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 4));
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Add Person Rule");
+        builder.setView(box);
+        builder.setPositiveButton("Save Rule", (d, w) -> {
+            String who = whoInput.getText().toString().trim();
+            String rule = ruleInput.getText().toString().trim();
+            if (who.isEmpty() || rule.isEmpty()) {
+                Toast.makeText(activity, "Enter both name and instruction.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                JSONArray arr = new JSONArray(p.getString(KEY_RULES_JSON, "[]"));
+                JSONObject o = new JSONObject();
+                o.put("who", who);
+                o.put("rule", rule);
+                arr.put(o);
+                p.edit().putString(KEY_RULES_JSON, arr.toString()).apply();
+                Toast.makeText(activity, "Rule added for " + who + "!", Toast.LENGTH_SHORT).show();
+                if (onChanged != null) onChanged.run();
+            } catch (Throwable ignored) {
+            }
+        });
+        builder.setNegativeButton("Cancel", null);
+        fragment.showDialog(builder.create());
+    }
+
+    private static void showLogDialog(BaseFragment fragment) {
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+        SharedPreferences p = getPrefs();
+        String log = p != null ? p.getString(KEY_LOG, "") : "";
+
+        ScrollView scroll = new ScrollView(activity);
+        TextView tv = new TextView(activity);
+        int pad = AndroidUtilities.dp(20);
+        tv.setPadding(pad, pad / 2, pad, pad / 2);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        tv.setTextIsSelectable(true);
+        tv.setText(TextUtils.isEmpty(log) ? "No auto-replies sent yet." : log);
+        scroll.addView(tv);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Auto-Reply Log");
+        builder.setView(scroll);
+        if (!TextUtils.isEmpty(log)) {
+            builder.setNeutralButton("Clear Log", (d, w) -> {
+                if (p != null) p.edit().remove(KEY_LOG).apply();
+                Toast.makeText(activity, "Log cleared.", Toast.LENGTH_SHORT).show();
+            });
+        }
+        builder.setPositiveButton("Close", null);
+        fragment.showDialog(builder.create());
+    }
+
+    private static String badge(boolean on) {
+        return on ? "[ON ]" : "[OFF]";
+    }
+}

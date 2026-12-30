@@ -817,14 +817,33 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                 adapter.notifyItemRangeChanged(filtersSectionStart, filtersSectionEnd - filtersSectionStart);
             } else if (item.viewType == VIEW_TYPE_FILTER) {
                 MessagesController.DialogFilter filter = item.filter;
-                if (filter == null || filter.isDefault()) {
+                if (filter == null) {
                     return;
                 }
-                if (filter.locked) {
-                    showDialog(new LimitReachedBottomSheet(this, context, LimitReachedBottomSheet.TYPE_FOLDERS, currentAccount, null));
-                } else {
-                    presentFragment(new FilterCreateActivity(filter));
+                if (filter.isDefault()) {
+                    CharSequence[] opts = {
+                            "Rename 'All Chats' Tab",
+                            tw.nekomimi.nekogram.NekoConfig.hideAllTab ? "Show 'All Chats' Tab" : "Hide 'All Chats' Tab"
+                    };
+                    new org.telegram.ui.ActionBar.AlertDialog.Builder(context)
+                            .setTitle("Edit 'All Chats' Folder")
+                            .setItems(opts, (d, which) -> {
+                                if (which == 0) {
+                                    tw.nekomimi.nekogram.quizgram.QuizGramConfig.showRenameTabDialog(
+                                            FiltersSetupActivity.this, 0, LocaleController.getString(R.string.FilterAllChats),
+                                            () -> getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated)
+                                    );
+                                } else {
+                                    tw.nekomimi.nekogram.NekoConfig.toggleHideAllTab();
+                                    getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
+                                    updateRows(true);
+                                }
+                            })
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                    return;
                 }
+                presentFragment(new FilterCreateActivity(filter));
             } else if (item.viewType == VIEW_TYPE_BUTTON) {
                 createFolder(getParentLayout());
             }
@@ -1299,18 +1318,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         };
 
         private void resetDefaultPosition() {
-            if (UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
-                return;
-            }
-            ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
-            for (int i = 0; i < filters.size(); ++i) {
-                if (filters.get(i).isDefault() && i != 0) {
-                    adapter.moveElementToStart(i);
-                    listView.scrollToPosition(0);
-                    onDefaultTabMoved();
-                    break;
-                }
-            }
+            // Unlocked in QuizGram: All Chats folder can stay at any position.
         }
 
         @Override

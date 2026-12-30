@@ -47,6 +47,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final List<ConfigHelper.News> newsList = new ArrayList<>();
 
     private final int quizGramAiRow = rowId++;
+    private final int quizGramAutoReplyRow = rowId++;
     private final int quizGramApiRow = rowId++;
     private final int quizGramHideDmRow = rowId++;
     private final int quizGramCacheLimitRow = rowId++;
@@ -171,6 +172,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asCustomShadow(topView, 200 - 12));
 
         items.add(UItem.asButtonSubtext(quizGramAiRow, R.drawable.input_ai, "QuizGram AI · Student Study Hub", "PDF Notes · MCQs · Flashcards · Gemini, OpenAI, Meta").slug("quizgram_ai"));
+        items.add(UItem.asButtonSubtext(quizGramAutoReplyRow, R.drawable.msg_discussion, "AI Auto-Reply (Personal DMs)", tw.nekomimi.nekogram.quizgram.QuizGramAutoReply.getSummaryStatus()).slug("quizgram_auto_reply"));
         items.add(UItem.asButtonSubtext(quizGramApiRow, R.drawable.msg_secret, "Telegram API ID / Hash Setup", tw.nekomimi.nekogram.quizgram.QuizGramConfig.hasValidApiCredentials() ? "Configured locally on device" : "Tap to enter your my.telegram.org keys").slug("quizgram_api"));
         items.add(UItem.asShadow("QuizGram · Created with dedication by Keshav Singh · Built for Students"));
 
@@ -232,6 +234,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         var id = item.id;
         if (id == quizGramAiRow) {
             presentFragment(new tw.nekomimi.nekogram.quizgram.QuizGramAiActivity());
+        } else if (id == quizGramAutoReplyRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramAutoReply.showSettingsDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramApiRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showApiCredentialsDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramHideDmRow) {
