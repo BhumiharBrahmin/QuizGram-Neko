@@ -416,6 +416,156 @@ public final class QuizGramAutoReply {
         return sb.toString();
     }
 
+    public static int scanAllPersonalChats(int account) {
+        MessagesController mc = MessagesController.getInstance(account);
+        if (mc == null) return 0;
+        long selfId = UserConfig.getInstance(account).getClientUserId();
+        int learnedChats = 0;
+        try {
+            ArrayList<TLRPC.Dialog> dialogs = mc.getAllDialogs();
+            if (dialogs == null) return 0;
+            for (int i = 0; i < dialogs.size(); i++) {
+                TLRPC.Dialog d = dialogs.get(i);
+                if (d == null || !DialogObject.isUserDialog(d.id) || d.id == selfId) {
+                    continue;
+                }
+                TLRPC.User u = mc.getUser(d.id);
+                if (u == null || u.bot || u.self || u.deleted) {
+                    continue;
+                }
+                String name = buildName(u);
+                ArrayList<MessageObject> msgs = mc.dialogMessage.get(d.id);
+                boolean hadAny = false;
+                if (msgs != null && !msgs.isEmpty()) {
+                    StringBuilder conv = new StringBuilder();
+                    int limit = Math.min(msgs.size(), 25);
+                    for (int j = limit - 1; j >= 0; j--) {
+                        MessageObject m = msgs.get(j);
+                        if (m == null || m.messageOwner == null) continue;
+                        String t = m.messageOwner.message;
+                        if (TextUtils.isEmpty(t) || t.trim().isEmpty()) continue;
+                        if (m.isOut() || m.messageOwner.out) {
+                            observeOutgoingSample(d.id, name, t);
+                            conv.append("Me: ").append(trim(t, 120)).append('\n');
+                        } else {
+                            conv.append("Them: ").append(trim(t, 120)).append('\n');
+                        }
+                        hadAny = true;
+                    }
+                    if (conv.length() > 0) {
+                        saveChatMemoryRaw(d.id, conv.toString());
+                    }
+                }
+                if (hadAny) {
+                    learnedChats++;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return learnedChats;
+    }
+
+    private static void saveChatMemoryRaw(long dialogId, String text) {
+        SharedPreferences p = getPrefs();
+        if (p == null || TextUtils.isEmpty(text)) return;
+        String next = text;
+        if (next.length() > 2400) {
+            next = next.substring(next.length() - 2400);
+        }
+        p.edit().putString(KEY_CHAT_MEM_PREFIX + dialogId, next).apply();
+    }
+
+    /**
+     * Finds the actual cached personal chat lines matching a user query in the AI Command Panel.
+     * Matches by person name (including Hindi/Unicode names) or returns a compact summary of
+     * all learned chats when the user asks to read/analyze everything.
+     */
+    public static String getChatContextMatchingQuery(int account, String query) {
+        String qLow = query != null ? query.toLowerCase(Locale.ROOT).trim() : "";
+        SharedPreferences p = getPrefs();
+        if (p == null) return "";
+
+        StringBuilder sb = new StringBuilder();
+        try {
+            JSONObject all = new JSONObject(p.getString(KEY_LONG_TERM_PROFILES_JSON, "{}"));
+            boolean matchedSpecific = false;
+
+            java.util.Iterator<String> keys = all.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                JSONObject prof = all.optJSONObject(k);
+                if (prof == null) continue;
+                String name = prof.optString("name", "");
+                if (name.isEmpty()) continue;
+
+                // Strip decorative emojis/symbols for flexible Hindi/English name matching
+                String strippedName = name.replaceAll("[^\\p{L}\\p{N}\\s]", "").trim().toLowerCase(Locale.ROOT);
+                String strippedQuery = qLow.replaceAll("[^\\p{L}\\p{N}\\s]", "").trim();
+                boolean hit = !strippedName.isEmpty() && strippedQuery.contains(strippedName);
+                if (!hit && strippedName.length() >= 3) {
+                    for (String part : strippedName.split("\\s+")) {
+                        if (part.length() >= 3 && strippedQuery.contains(part)) {
+                            hit = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (hit) {
+                    matchedSpecific = true;
+                    long did = Long.parseLong(k);
+                    sb.append("=== CHAT WITH ").append(name).append(" ===\n");
+                    String notes = prof.optString("notes", "");
+                    if (!notes.isEmpty()) {
+                        sb.append("Saved note: ").append(notes).append('\n');
+                    }
+                    String mem = getChatMemory(did);
+                    if (!mem.isEmpty()) {
+                        sb.append("Recent messages:\n").append(mem).append('\n');
+                    }
+                    JSONArray samples = prof.optJSONArray("samples");
+                    if (samples != null && samples.length() > 0) {
+                        sb.append("Keshav's outgoing style lines:\n");
+                        int start = Math.max(0, samples.length() - 12);
+                        for (int i = start; i < samples.length(); i++) {
+                            sb.append("- ").append(samples.optString(i)).append('\n');
+                        }
+                    }
+                    sb.append('\n');
+                }
+            }
+
+            // If no specific person matched (or user asks about all chats), attach overview of all learned chats
+            if (!matchedSpecific) {
+                if (all.length() > 0) {
+                    sb.append("=== ALL LEARNED PERSONAL CHATS ===\n");
+                    java.util.Iterator<String> k2 = all.keys();
+                    int shown = 0;
+                    while (k2.hasNext() && shown < 10) {
+                        String k = k2.next();
+                        JSONObject prof = all.optJSONObject(k);
+                        if (prof == null) continue;
+                        String name = prof.optString("name", "Chat " + k);
+                        long did = Long.parseLong(k);
+                        sb.append("\n[").append(name).append("]\n");
+                        String mem = getChatMemory(did);
+                        if (!mem.isEmpty()) {
+                            sb.append(mem.length() > 380 ? mem.substring(mem.length() - 380) : mem);
+                        } else {
+                            JSONArray s = prof.optJSONArray("samples");
+                            if (s != null && s.length() > 0) {
+                                sb.append("Me: ").append(s.optString(s.length() - 1)).append('\n');
+                            }
+                        }
+                        shown++;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return sb.toString().trim();
+    }
+
     public static String getAllLongTermMemoryText() {
         SharedPreferences p = getPrefs();
         if (p == null) return "No long-term memory yet.";

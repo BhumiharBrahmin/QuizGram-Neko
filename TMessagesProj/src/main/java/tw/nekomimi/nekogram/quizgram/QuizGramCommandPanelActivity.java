@@ -45,11 +45,13 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
     private static final int MENU_CLEAR_MEMORY = 2;
 
     private static final String CMD_SYSTEM_PROMPT =
-            "You are Keshav Singh's smart, empathetic, personal AI controller inside QuizGram. "
-            + "You understand Hindi, Hinglish, and English — including Keshav's emotions, mood, and intentions. "
+            "You are Keshav Singh's smart, empathetic personal AI assistant inside QuizGram. "
+            + "You HAVE DIRECT LOCAL ACCESS to Keshav's own cached personal chats provided below under 'CHAT CONTEXT' (on Keshav's own device, via Keshav's own API key). "
+            + "NEVER say 'privacy/security ki wajah se nahi padh sakta' or refuse to read the provided CHAT CONTEXT — directly read, analyze, and answer warmly and accurately in Hindi/Hinglish/English! "
+            + "IMPORTANT: Do NOT emit 'mood' or 'addRule' unless Keshav EXPLICITLY asks to change mood or add a new rule.\n"
             + "Respond ONLY with a valid raw JSON object (no markdown fences) using this schema:\n"
             + "{\n"
-            + "  \"reply\": \"Warm, concise, natural reply to Keshav in his language confirming what you understood & did\",\n"
+            + "  \"reply\": \"Warm, direct, insightful reply to Keshav in his language\",\n"
             + "  \"actions\": {\n"
             + "    \"enabled\": true/false (omit if unchanged),\n"
             + "    \"talkLikeMe\": true/false (omit if unchanged),\n"
@@ -57,11 +59,11 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
             + "    \"addTag\": true/false (omit if unchanged),\n"
             + "    \"ghostMode\": true/false (omit if unchanged),\n"
             + "    \"persona\": \"updated global instructions for auto-reply\" (omit if unchanged),\n"
-            + "    \"mood\": \"short tone/emotion like warm, funny, calm, strict, caring\" (omit if unchanged),\n"
+            + "    \"mood\": \"ONLY if Keshav asks to change mood\" (omit otherwise),\n"
             + "    \"scheduleStart\": 0..23 or -1 (omit if unchanged),\n"
             + "    \"scheduleEnd\": 0..23 or -1 (omit if unchanged),\n"
             + "    \"cooldownMin\": 1..60 (omit if unchanged),\n"
-            + "    \"addRule\": {\"who\": \"name or @username\", \"rule\": \"how to talk to them\"} (omit if none),\n"
+            + "    \"addRule\": {\"who\": \"name\", \"rule\": \"instruction\"} (ONLY if explicitly asked),\n"
             + "    \"clearRules\": true (omit unless asked to clear all rules)\n"
             + "  }\n"
             + "}";
@@ -135,6 +137,7 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         chipRow.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(2), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
 
         String[][] quickCmds = {
+                {"Learn Chats", "learn chats"},
                 {"Auto ON", "auto reply on"},
                 {"Auto OFF", "auto reply off"},
                 {"Talk Like Me", "meri tarah baat karo"},
@@ -308,11 +311,26 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         final Context appCtx = context.getApplicationContext();
         final String stateSummary = QuizGramAutoReply.getLiveStateSummaryForAi();
         final JSONArray mem = QuizGramAutoReply.getCommandMemory();
+        // Refresh local cache snapshot & match any person mentioned in query OR recent memory
+        QuizGramAutoReply.scanAllPersonalChats(currentAccount);
+        StringBuilder searchBasis = new StringBuilder(rawText);
+        int memStart = Math.max(0, mem.length() - 4);
+        for (int i = memStart; i < mem.length(); i++) {
+            JSONObject o = mem.optJSONObject(i);
+            if (o != null && "user".equals(o.optString("r"))) {
+                searchBasis.append(' ').append(o.optString("t"));
+            }
+        }
+        final String chatContext = QuizGramAutoReply.getChatContextMatchingQuery(currentAccount, searchBasis.toString());
 
         executor.execute(() -> {
             try {
                 StringBuilder prompt = new StringBuilder();
                 prompt.append("CURRENT LIVE STATE:\n").append(stateSummary).append("\n\n");
+                if (!TextUtils.isEmpty(chatContext)) {
+                    prompt.append("CHAT CONTEXT (Keshav's actual cached personal messages from his own phone):\n")
+                            .append(chatContext).append("\n\n");
+                }
                 if (mem.length() > 0) {
                     prompt.append("RECENT MEMORY:\n");
                     int start = Math.max(0, mem.length() - 10);
@@ -360,6 +378,12 @@ public class QuizGramCommandPanelActivity extends BaseFragment {
         String lower = text.toLowerCase(Locale.US);
 
         // 1. Direct menu actions
+        if (lower.equals("learn chats") || lower.equals("scan chats") || lower.contains("saare chat padh") || lower.contains("सारे चैट पढ़")) {
+            int learned = QuizGramAutoReply.scanAllPersonalChats(currentAccount);
+            return "Maine aapke " + learned + " personal chats scan karke local Long-Term Memory me save kar liye hain!\n\n"
+                    + QuizGramAutoReply.getAllLongTermMemoryText()
+                    + "\nAb kisi ka bhi naam lekar poochho — main seedha uska chat padh kar bata dunga!";
+        }
         if (lower.equals("engines") || lower.equals("api") || lower.equals("chatbot")) {
             QuizGramAiEngines.showEnginesManagerDialog(QuizGramCommandPanelActivity.this, () -> refreshStatusBar(context));
             return "AI Engines Manager khol diya hai (Gemini Primary + custom AI add/ON/OFF karein).";
