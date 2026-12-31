@@ -63,6 +63,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final int quizGramPrivacyRow = rowId++;
     private final int quizGramVaultRow = rowId++;
     private final int quizGramKillSwitchRow = rowId++;
+    private final int quizGramSelectedOnlyRow = rowId++;
+    private final int quizGramHomeHeaderRow = rowId++;
     private final int generalRow = rowId++;
     private final int appearanceRow = rowId++;
     private final int chatRow = rowId++;
@@ -179,33 +181,37 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asCustomShadow(topView, 200 - 12));
 
         items.add(UItem.asHeader("Study & Focus"));
-        items.add(UItem.asButtonSubtext(quizGramAiRow, R.drawable.input_ai, "QuizGram AI", "40+ page PDF notes, MCQs & custom AI engines").slug("quizgram_ai"));
-        items.add(UItem.asButtonSubtext(quizGramBpscRow, R.drawable.msg_saved, "BPSC TRE 4.0", "1,986 offline questions & PDF notes").slug("quizgram_bpsc"));
-        items.add(UItem.asButtonSubtext(quizGramTimerRow, R.drawable.msg_autodelete, "Focus Timer", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getStudyStatusSummary(getParentActivity())).slug("quizgram_timer"));
-        items.add(UItem.asButtonSubtext(quizGramFocusChatsRow, R.drawable.msg_groups, "Focus Mode Allowed Chats", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getFocusAllowedSummary(getParentActivity())).slug("quizgram_focus_chats"));
-        items.add(UItem.asButtonSubtext(quizGramCountdownRow, R.drawable.msg_autodelete, "Exam Countdown", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.hasExamCountdown(getParentActivity()) ? tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getLiveCountdownHeader(getParentActivity()) : "Set target exam date (shows live on Home)").slug("quizgram_countdown"));
-        items.add(UItem.asButtonSubtext(quizGramFlashcardsRow, R.drawable.msg_fave, "Flashcards", "Active recall deck from your saved notes").slug("quizgram_flashcards"));
+        items.add(UItem.asButtonSubtext(quizGramAiRow, R.drawable.input_ai, "QuizGram AI", "Notes, PDF export & custom engines").slug("quizgram_ai"));
+        items.add(UItem.asButtonSubtext(quizGramBpscRow, R.drawable.msg_saved, "BPSC TRE 4.0", "1,22,639 Qs · 47 YCT sets · 23 PDFs").slug("quizgram_bpsc"));
+        items.add(UItem.asButtonSubtext(quizGramTimerRow, R.drawable.msg_autodelete, "Focus Mode", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getStudyStatusSummary(getParentActivity())).slug("quizgram_timer"));
+        items.add(UItem.asCheck(quizGramSelectedOnlyRow, "Selected Chats Only", "Hide all other chats immediately")
+                .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isSelectedOnlyMode(getParentActivity()))
+                .slug("quizgram_selected_only"));
+        items.add(UItem.asButtonSubtext(quizGramFocusChatsRow, R.drawable.msg_groups, "Allowed Chats", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getFocusAllowedSummary(getParentActivity())).slug("quizgram_focus_chats"));
+        items.add(UItem.asButtonSubtext(quizGramCountdownRow, R.drawable.msg_autodelete, "Exam Target", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getExamTitleWithDays(getParentActivity())).slug("quizgram_countdown"));
+        items.add(UItem.asButtonSubtext(quizGramFlashcardsRow, R.drawable.msg_fave, "Flashcards", "Active recall from saved notes").slug("quizgram_flashcards"));
         items.add(UItem.asButtonSubtext(quizGramNotebookRow, R.drawable.msg_saved, "Revision Notebook", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getSavedNotesCount(getParentActivity()) + " saved notes").slug("quizgram_notebook"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("Appearance & Layout"));
-        items.add(UItem.asButtonSubtext(quizGramBottomTabsRow, R.drawable.msg_customize, "Bottom Navigation Tabs", "Show, hide or reorder tabs").slug("quizgram_bottom_tabs"));
-        items.add(UItem.asButtonSubtext(quizGramEditTabsRow, R.drawable.msg_edit, "Top Folder Tab Names", "Rename any folder tab").slug("quizgram_edit_tabs"));
-        items.add(UItem.asCheck(quizGramHideDmRow, "Hide Personal Chats", "Show only groups, channels, bots & Saved Messages")
+        items.add(UItem.asButtonSubtext(quizGramHomeHeaderRow, R.drawable.msg_edit, "Home Header", tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderSummary(getParentActivity())).slug("quizgram_home_header"));
+        items.add(UItem.asButtonSubtext(quizGramBottomTabsRow, R.drawable.msg_customize, "Bottom Navigation", "Show, hide or reorder tabs").slug("quizgram_bottom_tabs"));
+        items.add(UItem.asButtonSubtext(quizGramEditTabsRow, R.drawable.msg_edit, "Folder Tab Names", "Rename any folder tab").slug("quizgram_edit_tabs"));
+        items.add(UItem.asCheck(quizGramHideDmRow, "Hide Personal Chats", "Keep groups, channels, bots & Saved Messages")
                 .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHidePersonalChats(getParentActivity()))
                 .slug("quizgram_hide_dm"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("Privacy & Performance"));
         items.add(UItem.asButtonSubtext(quizGramPrivacyRow, R.drawable.msg_secret, "Ghost Mode & Privacy", tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.getSummaryStatus()).slug("quizgram_privacy"));
-        items.add(UItem.asButtonSubtext(quizGramVaultRow, R.drawable.msg_delete, "Deleted Messages Vault", tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.getDeletedCount() + " saved messages").slug("quizgram_vault"));
-        items.add(UItem.asButtonSubtext(quizGramCacheLimitRow, R.drawable.msg_clear, "Auto Cache Limit", tw.nekomimi.nekogram.quizgram.QuizGramCacheManager.getCacheStatusLabel(getParentActivity())).slug("quizgram_cache_limit"));
-        items.add(UItem.asCheck(quizGram120FpsRow, "120 FPS Smooth Mode", "Use highest display refresh rate")
+        items.add(UItem.asButtonSubtext(quizGramVaultRow, R.drawable.msg_delete, "Deleted Messages", tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.getDeletedCount() + " saved").slug("quizgram_vault"));
+        items.add(UItem.asButtonSubtext(quizGramCacheLimitRow, R.drawable.msg_clear, "Cache Limit", tw.nekomimi.nekogram.quizgram.QuizGramCacheManager.getCacheStatusLabel(getParentActivity())).slug("quizgram_cache_limit"));
+        items.add(UItem.asCheck(quizGram120FpsRow, "120 FPS Mode", "Use highest display refresh rate")
                 .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramConfig.isForce120Fps(getParentActivity()))
                 .slug("quizgram_120fps"));
         items.add(UItem.asButtonSubtext(quizGramRecorderRow, R.drawable.msg_calls, tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.isRecording() ? "Stop Recording" : "Audio Recorder", "Saves call & VC audio to Downloads").slug("quizgram_recorder"));
-        items.add(UItem.asButtonSubtext(quizGramApiRow, R.drawable.msg_secret, "Telegram API Keys", tw.nekomimi.nekogram.quizgram.QuizGramConfig.hasValidApiCredentials() ? "Configured" : "Set API ID & Hash").slug("quizgram_api"));
-        items.add(UItem.asButtonSubtext(quizGramKillSwitchRow, R.drawable.msg_cancel, "Kill Switch", "Close app cleanly for a fresh reconnect").slug("quizgram_kill"));
+        items.add(UItem.asButtonSubtext(quizGramApiRow, R.drawable.msg_secret, "API Credentials", tw.nekomimi.nekogram.quizgram.QuizGramConfig.hasValidApiCredentials() ? "Configured" : "Set API ID & Hash").slug("quizgram_api"));
+        items.add(UItem.asButtonSubtext(quizGramKillSwitchRow, R.drawable.msg_cancel, "Kill Switch", "Close app cleanly for a fresh start").slug("quizgram_kill"));
         items.add(UItem.asShadow("QuizGram · Created by Keshav Singh"));
 
         items.add(UItem.asButton(generalRow, R.drawable.msg_media, LocaleController.getString(R.string.General)).slug("general"));
@@ -283,6 +289,11 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.showDeletedVaultDialog(this);
         } else if (id == quizGramKillSwitchRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.killSwitchCloseApp(getParentActivity());
+        } else if (id == quizGramSelectedOnlyRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.toggleSelectedOnlyMode(getParentActivity());
+            listView.adapter.update(true);
+        } else if (id == quizGramHomeHeaderRow) {
+            tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showHeaderStudioDialog(this, () -> listView.adapter.update(true));
         } else if (id == quizGramRecorderRow) {
             android.app.Activity act = getParentActivity();
             if (tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.isRecording()) {

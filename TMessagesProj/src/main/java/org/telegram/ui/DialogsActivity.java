@@ -3202,13 +3202,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
                 if (onlyOn != qgLastOnly[0]) {
                     qgLastOnly[0] = onlyOn;
-                    qgOnlyPill.setText(onlyOn ? "★ Only" : "Only");
-                    int bgOnly = onlyOn ? 0x28F59E0B : Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultIcon), 0.12f);
-                    int fgOnly = onlyOn ? 0xFFD97706 : getThemedColor(Theme.key_actionBarDefaultIcon);
+                    qgOnlyPill.setText("Only");
+                    int bgOnly = onlyOn ? 0x2624A1DE : Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultIcon), 0.12f);
+                    int fgOnly = onlyOn ? 0xFF24A1DE : getThemedColor(Theme.key_actionBarDefaultIcon);
                     qgOnlyPill.setTextColor(fgOnly);
                     qgOnlyPill.setBackground(Theme.createRoundRectDrawable(dp(12), bgOnly));
                 }
-                // Permanently show custom BPSC/Streak/Motto header — NEVER revert to "QuizGram"
+                // Show compact Exam + Days & daily Gemini motivation quote — never revert to "QuizGram"
                 try {
                     if (actionBar != null) {
                         String newTitle = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderTitle(getParentActivity());
@@ -3221,19 +3221,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 } catch (Throwable ignored) {
                 }
             };
-            final Runnable[] qgCountdownTick = new Runnable[1];
-            qgCountdownTick[0] = () -> {
-                qgUpdateTimerPill.run();
-                if (qgTimerPill.isAttachedToWindow()) {
-                    AndroidUtilities.runOnUIThread(qgCountdownTick[0], 1000L);
-                }
-            };
             qgUpdateTimerPill.run();
             qgOnlyPill.setOnClickListener(v -> {
                 boolean next = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.toggleSelectedOnlyMode(getParentActivity());
                 int cnt = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getFocusAllowedDialogIds(getParentActivity()).size();
                 android.widget.Toast.makeText(getParentActivity(),
-                        next ? ("Selected Chats Only: ON (" + cnt + " chats + Saved)") : "Selected Chats Only: OFF (All chats shown)",
+                        next ? ("Selected chats only: " + cnt + " + Saved") : "All chats restored",
                         android.widget.Toast.LENGTH_SHORT).show();
                 qgUpdateTimerPill.run();
             });
@@ -3247,14 +3240,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 public void onViewAttachedToWindow(View v) {
                     tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.addTimerListener(qgUpdateTimerPill);
                     qgUpdateTimerPill.run();
-                    if (tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.hasExamCountdown(getParentActivity())) {
-                        AndroidUtilities.runOnUIThread(qgCountdownTick[0], 1000L);
-                    }
                 }
                 @Override
                 public void onViewDetachedFromWindow(View v) {
                     tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.removeTimerListener(qgUpdateTimerPill);
-                    AndroidUtilities.cancelRunOnUIThread(qgCountdownTick[0]);
                 }
             });
             menu.addView(qgOnlyPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 28, Gravity.CENTER_VERTICAL, 0, 0, 4, 0));
@@ -13873,36 +13862,37 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     next ? "Ghost Mode: ON (Hidden read/typing/online)" : "Ghost Mode: OFF",
                     android.widget.Toast.LENGTH_SHORT).show();
         });
-        io.add(R.drawable.msg_secret, "Privacy Hub (AyuGram)", () ->
+        io.add(R.drawable.msg_secret, "Privacy Hub", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.showPrivacyHubDialog(DialogsActivity.this, null));
-        io.add(R.drawable.msg_autodelete, "Exam Countdown", () ->
+        io.add(R.drawable.msg_autodelete, "Exam Target", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showExamCountdownDialog(DialogsActivity.this, () -> {
-                    if (actionBar != null && !tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.hasExamCountdown(getParentActivity())) {
-                        actionBar.setSubtitle(null);
+                    if (actionBar != null && folderId == 0 && communityId == 0 && !onlySelect) {
+                        actionBar.setTitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderTitle(getParentActivity()));
+                        actionBar.setSubtitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderSubtitle(getParentActivity()));
                     }
                 }));
         final boolean qgFocusOn = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning();
-        io.addChecked(qgFocusOn, "Focus Mode (Timer)", () ->
+        io.addChecked(qgFocusOn, "Focus Mode", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showPomodoroDialog(DialogsActivity.this, null));
         final boolean qgOnlyOn = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isSelectedOnlyMode(getParentActivity());
         io.addChecked(qgOnlyOn, "Selected Chats Only", () -> {
             boolean next = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.toggleSelectedOnlyMode(getParentActivity());
             android.widget.Toast.makeText(getParentActivity(),
-                    next ? "Selected Chats Only: ON" : "Selected Chats Only: OFF (All chats restored)",
+                    next ? "Selected chats only" : "All chats restored",
                     android.widget.Toast.LENGTH_SHORT).show();
         });
-        io.add(R.drawable.msg_groups, "Focus Allowed Chats", () ->
+        io.add(R.drawable.msg_groups, "Allowed Chats", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showFocusAllowedChatsDialog(DialogsActivity.this, currentAccount, null));
-        io.add(R.drawable.msg_customize, "Header & Study Studio", () ->
+        io.add(R.drawable.msg_edit, "Home Header", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showHeaderStudioDialog(DialogsActivity.this, () -> {
                     if (actionBar != null && folderId == 0 && communityId == 0 && !onlySelect) {
                         actionBar.setTitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderTitle(getParentActivity()));
                         actionBar.setSubtitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderSubtitle(getParentActivity()));
                     }
                 }));
-        io.add(R.drawable.msg_edit, "Edit Bottom Tabs", () ->
+        io.add(R.drawable.msg_customize, "Bottom Navigation", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramConfig.showBottomTabsEditorDialog(DialogsActivity.this, null));
-        io.add(R.drawable.msg_cancel, "Kill Switch (Fresh Close)", () ->
+        io.add(R.drawable.msg_cancel, "Kill Switch", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.killSwitchCloseApp(getParentActivity()));
         io.add(R.drawable.msg_calls, getString(R.string.Calls), () -> {
             presentFragment(new CallLogActivity());

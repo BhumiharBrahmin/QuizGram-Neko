@@ -63,6 +63,41 @@ public final class QuizGramStudyHub {
     private static final String KEY_HEADER_MODE = "header_mode";
     private static final String KEY_CUSTOM_MOTTO = "custom_motto";
     private static final String KEY_DAILY_TARGET_MIN = "daily_target_min";
+    private static final String KEY_DAILY_QUOTE_TEXT = "daily_quote_text";
+    private static final String KEY_DAILY_QUOTE_DATE = "daily_quote_date";
+
+    private static final String[] FALLBACK_QUOTES = new String[]{
+            "आज की मेहनत, कल की सरकारी सीट।",
+            "रिवीजन ही सफलता की असली चाबी है।",
+            "छोटे लक्ष्य पूरे कर बड़ा मुकाम पाएँ।",
+            "अनुशासन आज, सम्मान जीवन भर।",
+            "धैर्य, अभ्यास और निरंतरता।",
+            "हर सही उत्तर आत्मविश्वास बढ़ाता है।",
+            "सपने वे हैं जो नींद न आने दें।",
+            "एक अध्याय और — मंजिल थोड़ी करीब।",
+            "कठिन विषय ही आपकी ताकत बनेंगे।",
+            "कल से बेहतर आज की तैयारी रखें।",
+            "सफलता रोज़ की छोटी आदतों का फल है।",
+            "समय कम है, पर हौसला पूरा है।",
+            "गलतियाँ सीखने की सबसे तेज़ सीढ़ी हैं।",
+            "फ़ोकस ही सबसे बड़ी सुपरपावर है।",
+            "निरंतर अभ्यास से सब आसान होता है।",
+            "खुद पर विश्वास, आधी जीत पक्की।",
+            "आज का एक घंटा कल का भविष्य बनाएगा।",
+            "थकान अस्थायी है, सफलता स्थायी।",
+            "शांत मन से पढ़ा गया ज्ञान याद रहता है।",
+            "सटीकता और गति — दोनों साथ बढ़ाएँ।",
+            "हर मॉक टेस्ट आपको तैयार बनाता है।",
+            "पढ़ाई में ईमानदारी कभी व्यर्थ नहीं जाती।",
+            "लक्ष्य स्पष्ट हो तो रास्ता मिल जाता है।",
+            "बीपीएससी लक्ष्य: एकाग्र और अडिग रहें।",
+            "दोहराव ही पक्की याददाश्त की नींव है।",
+            "असफलता नहीं, केवल नया प्रयास है।",
+            "एक-एक प्रश्न से रैंक बनती है।",
+            "आज खुद को थोड़ा और बेहतर बनाएँ।",
+            "संकल्प मजबूत हो तो जीत निश्चित है।",
+            "किताबें आज मित्र, कल पहचान बनेंगी।"
+    };
 
     private static CountDownTimer activeTimer;
     private static boolean timerRunning = false;
@@ -70,9 +105,12 @@ public final class QuizGramStudyHub {
     private static volatile boolean selectedOnlyLoaded = false;
     private static volatile boolean selectedOnlyCached = false;
     private static volatile boolean headerPrefsLoaded = false;
-    private static volatile int headerModeCached = 0; // 0=Exam+Timer, 1=Streak+Timer, 2=Motto+Timer, 3=Date only
-    private static volatile String customMottoCached = "AIR-1 • BPSC TRE 4.0";
+    private static volatile int headerModeCached = 0; // 0=Exam+Days+Quote, 1=Streak+Quote, 2=Motto+Quote, 3=Date only
+    private static volatile String customMottoCached = "मिशन बीपीएससी TRE 4.0";
     private static volatile int dailyTargetMinCached = 120;
+    private static volatile String dailyQuoteCached = "";
+    private static volatile String dailyQuoteDateCached = "";
+    private static volatile boolean quoteFetchInFlight = false;
     private static final List<Runnable> timerListeners = new CopyOnWriteArrayList<>();
 
     private QuizGramStudyHub() {
@@ -158,11 +196,100 @@ public final class QuizGramStudyHub {
         if (!headerPrefsLoaded && ctx != null) {
             SharedPreferences p = prefs(ctx);
             headerModeCached = p.getInt(KEY_HEADER_MODE, 0);
-            String m = p.getString(KEY_CUSTOM_MOTTO, "AIR-1 • BPSC TRE 4.0");
-            customMottoCached = (m == null || m.trim().isEmpty()) ? "AIR-1 • BPSC TRE 4.0" : m.trim();
+            String m = p.getString(KEY_CUSTOM_MOTTO, "मिशन बीपीएससी TRE 4.0");
+            customMottoCached = (m == null || m.trim().isEmpty()) ? "मिशन बीपीएससी TRE 4.0" : m.trim();
             dailyTargetMinCached = Math.max(15, p.getInt(KEY_DAILY_TARGET_MIN, 120));
+            dailyQuoteCached = p.getString(KEY_DAILY_QUOTE_TEXT, "");
+            dailyQuoteDateCached = p.getString(KEY_DAILY_QUOTE_DATE, "");
             headerPrefsLoaded = true;
         }
+    }
+
+    public static String getExamTitleWithDays(Context ctx) {
+        String name = getEffectiveExamName(ctx);
+        long diff = getEffectiveExamTargetMs(ctx) - System.currentTimeMillis();
+        if (diff <= 0L) {
+            return name + " · आज परीक्षा";
+        }
+        long days = Math.max(1L, (diff + 86399999L) / 86400000L);
+        return name + " · " + days + " दिन";
+    }
+
+    private static String getFallbackQuoteForToday() {
+        int dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR);
+        return FALLBACK_QUOTES[Math.abs(dayOfYear) % FALLBACK_QUOTES.length];
+    }
+
+    public static String getDailyQuote(Context ctx) {
+        ensureHeaderPrefs(ctx);
+        String today = todayKey();
+        if (today.equals(dailyQuoteDateCached) && dailyQuoteCached != null && !dailyQuoteCached.trim().isEmpty()) {
+            return dailyQuoteCached.trim();
+        }
+        // Trigger a single quiet daily Gemini fetch in the background (zero UI blocking)
+        if (ctx != null && !quoteFetchInFlight) {
+            refreshDailyQuoteAsync(ctx, false, null);
+        }
+        return getFallbackQuoteForToday();
+    }
+
+    public static void refreshDailyQuoteAsync(Context ctx, boolean force, Runnable onDone) {
+        if (ctx == null || quoteFetchInFlight) return;
+        ensureHeaderPrefs(ctx);
+        final String today = todayKey();
+        if (!force && today.equals(dailyQuoteDateCached) && dailyQuoteCached != null && !dailyQuoteCached.isEmpty()) {
+            if (onDone != null) AndroidUtilities.runOnUIThread(onDone);
+            return;
+        }
+        final Context appCtx = ctx.getApplicationContext();
+        String geminiKey = QuizGramConfig.getGeminiKey(appCtx);
+        if (geminiKey == null || geminiKey.trim().isEmpty()) {
+            if (force && onDone != null) {
+                int idx = Math.abs((int) (System.currentTimeMillis() / 1000L)) % FALLBACK_QUOTES.length;
+                dailyQuoteCached = FALLBACK_QUOTES[idx];
+                dailyQuoteDateCached = today;
+                prefs(appCtx).edit().putString(KEY_DAILY_QUOTE_TEXT, dailyQuoteCached).putString(KEY_DAILY_QUOTE_DATE, today).apply();
+                notifyTimerListeners();
+                AndroidUtilities.runOnUIThread(onDone);
+            }
+            return;
+        }
+        quoteFetchInFlight = true;
+        Thread t = new Thread(() -> {
+            try {
+                String sys = "You write one ultra-short inspiring Hindi study motivation line for a BPSC teacher exam student. Maximum 34 characters, single line, plain Hindi text only, no quotes, no emojis, no markdown, no bullets.";
+                String user = "Give today's fresh crisp motivation line in Hindi (" + today + ").";
+                String raw = QuizGramAiClient.askBestAvailableSync(appCtx, sys, user);
+                if (raw != null) {
+                    String cleaned = raw.replace("\n", " ").replace("\r", " ")
+                            .replace("\"", "").replace("'", "").replace("*", "").replace("#", "")
+                            .replaceAll("\\s+", " ").trim();
+                    if (cleaned.length() > 42) {
+                        int sp = cleaned.lastIndexOf(' ', 40);
+                        cleaned = (sp > 14 ? cleaned.substring(0, sp) : cleaned.substring(0, 40)).trim() + "…";
+                    }
+                    if (!cleaned.isEmpty()) {
+                        dailyQuoteCached = cleaned;
+                        dailyQuoteDateCached = today;
+                        prefs(appCtx).edit()
+                                .putString(KEY_DAILY_QUOTE_TEXT, cleaned)
+                                .putString(KEY_DAILY_QUOTE_DATE, today)
+                                .apply();
+                        notifyTimerListeners();
+                    }
+                }
+            } catch (Throwable ignored) {
+                // Keep offline fallback silently — never disturb user or crash
+            } finally {
+                quoteFetchInFlight = false;
+                if (onDone != null) {
+                    AndroidUtilities.runOnUIThread(onDone);
+                }
+            }
+        }, "QuizGram-DailyQuote");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
     }
 
     public static String getHeaderTitle(Context ctx) {
@@ -171,24 +298,29 @@ public final class QuizGramStudyHub {
             SharedPreferences p = prefs(ctx);
             int streak = p.getInt(KEY_STREAK_DAYS, 0);
             int mins = todayKey().equals(p.getString(KEY_LAST_STUDY_DATE, "")) ? p.getInt(KEY_TODAY_MINUTES, 0) : 0;
-            return "🔥 " + streak + "d · " + mins + "/" + dailyTargetMinCached + "m";
+            return "Streak " + streak + "d · " + mins + "/" + dailyTargetMinCached + "m";
         }
         if (headerModeCached == 2) {
             return customMottoCached;
         }
-        return getExamTitleWithDate(ctx);
+        return getExamTitleWithDays(ctx);
     }
 
     public static String getHeaderSubtitle(Context ctx) {
         ensureHeaderPrefs(ctx);
         if (headerModeCached == 3) {
-            return isSelectedOnlyMode(ctx) ? "★ Selected Chats Only" : null;
+            return isSelectedOnlyMode(ctx) ? "Selected chats only" : null;
         }
-        String timer = getExamTimerOnly(ctx);
-        if (headerModeCached == 1) {
-            return (isSelectedOnlyMode(ctx) ? "★ Only · " : "") + getEffectiveExamName(ctx) + " · " + timer;
-        }
-        return (isSelectedOnlyMode(ctx) ? "★ Only · " : "") + timer;
+        String quote = getDailyQuote(ctx);
+        return isSelectedOnlyMode(ctx) ? ("Only · " + quote) : quote;
+    }
+
+    public static String getHeaderSummary(Context ctx) {
+        ensureHeaderPrefs(ctx);
+        if (headerModeCached == 1) return "Streak, target & daily quote";
+        if (headerModeCached == 2) return "Custom motto & daily quote";
+        if (headerModeCached == 3) return "Exam name & days only";
+        return "Exam days & daily Gemini quote";
     }
 
     public static void showHeaderStudioDialog(BaseFragment fragment, Runnable onDone) {
@@ -202,16 +334,16 @@ public final class QuizGramStudyHub {
         box.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(10), AndroidUtilities.dp(20), AndroidUtilities.dp(6));
 
         TextView desc = new TextView(activity);
-        desc.setText("Customize your permanent Home header (QuizGram title is permanently hidden):");
-        desc.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        desc.setText("Choose what appears in the top-left header of your chat list.");
+        desc.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
         desc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         box.addView(desc, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
 
         final String[] modeLabels = new String[]{
-                "Exam Date + Live Timer (Default)",
-                "🔥 Streak + Daily Target + Timer",
-                "Custom Motto + Live Timer",
-                "Exam Date Only (Minimal)"
+                "Exam Name, Days & Daily Quote",
+                "Study Streak & Daily Quote",
+                "Custom Motto & Daily Quote",
+                "Exam Name & Days Only"
         };
         final int[] pickedMode = new int[]{headerModeCached};
         final android.widget.RadioGroup rg = new android.widget.RadioGroup(activity);
@@ -220,17 +352,25 @@ public final class QuizGramStudyHub {
             android.widget.RadioButton rb = new android.widget.RadioButton(activity);
             rb.setId(1000 + i);
             rb.setText(modeLabels[i]);
-            rb.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            rb.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
             rb.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
             rb.setChecked(i == pickedMode[0]);
-            rb.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(6), AndroidUtilities.dp(4), AndroidUtilities.dp(6));
+            rb.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(7), AndroidUtilities.dp(4), AndroidUtilities.dp(7));
             rg.addView(rb);
         }
         rg.setOnCheckedChangeListener((g, id) -> pickedMode[0] = Math.max(0, id - 1000));
-        box.addView(rg, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+        box.addView(rg, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+
+        TextView quotePreview = new TextView(activity);
+        quotePreview.setText("Today: " + getDailyQuote(activity));
+        quotePreview.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        quotePreview.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+        quotePreview.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(9), AndroidUtilities.dp(12), AndroidUtilities.dp(9));
+        quotePreview.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), Theme.getColor(Theme.key_windowBackgroundGray)));
+        box.addView(quotePreview, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
 
         TextView mottoLbl = new TextView(activity);
-        mottoLbl.setText("Custom Motto (for Mode 3):");
+        mottoLbl.setText("Custom Motto");
         mottoLbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
         mottoLbl.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         box.addView(mottoLbl);
@@ -238,12 +378,12 @@ public final class QuizGramStudyHub {
         EditText mottoInput = new EditText(activity);
         mottoInput.setSingleLine(true);
         mottoInput.setText(customMottoCached);
-        mottoInput.setHint("e.g. AIR-1 • Keshav Singh");
+        mottoInput.setHint("e.g. मिशन बीपीएससी TRE 4.0");
         mottoInput.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         box.addView(mottoInput, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 10));
 
         TextView targetLbl = new TextView(activity);
-        targetLbl.setText("Daily Study Target (minutes):");
+        targetLbl.setText("Daily Study Target (minutes)");
         targetLbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
         targetLbl.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         box.addView(targetLbl);
@@ -259,11 +399,17 @@ public final class QuizGramStudyHub {
         scroll.addView(box);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle("Header & Study Studio");
+        builder.setTitle("Home Header");
         builder.setView(scroll);
+        builder.setNeutralButton("New Quote", (d, w) -> {
+            refreshDailyQuoteAsync(activity, true, () -> {
+                Toast.makeText(activity, "Quote updated", Toast.LENGTH_SHORT).show();
+                if (onDone != null) onDone.run();
+            });
+        });
         builder.setPositiveButton("Save", (d, w) -> {
             String newMotto = mottoInput.getText().toString().trim();
-            if (newMotto.isEmpty()) newMotto = "AIR-1 • BPSC TRE 4.0";
+            if (newMotto.isEmpty()) newMotto = "मिशन बीपीएससी TRE 4.0";
             int newTarget = dailyTargetMinCached;
             try {
                 newTarget = Math.max(15, Math.min(960, Integer.parseInt(targetInput.getText().toString().trim())));
@@ -279,7 +425,7 @@ public final class QuizGramStudyHub {
                     .putInt(KEY_DAILY_TARGET_MIN, dailyTargetMinCached)
                     .apply();
             notifyTimerListeners();
-            Toast.makeText(activity, "Header updated!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, "Saved", Toast.LENGTH_SHORT).show();
             if (onDone != null) onDone.run();
         });
         builder.setNegativeButton("Cancel", null);
