@@ -229,14 +229,19 @@ public class QuizGramBpscActivity extends BaseFragment {
             headers.put("Access-Control-Allow-Origin", VIRTUAL_ORIGIN);
             headers.put("Cache-Control", "max-age=86400");
 
-            // Open unified all_exam_sst.html directly (AAPT2 strips .gz); fallback to .gz if needed
+            // Prefer .gzbin so AAPT2 keeps the unified 1,22,639-Q bank compressed (~7.5 MB APK savings)
             if ("all_exam_sst.html".equalsIgnoreCase(relPath)) {
                 try {
-                    InputStream plain = context.getAssets().open(ASSET_PREFIX + "all_exam_sst.html");
-                    return new WebResourceResponse("text/html", "UTF-8", 200, "OK", headers, plain);
-                } catch (Throwable ignored) {
-                    InputStream gzStream = new GZIPInputStream(context.getAssets().open(ASSET_PREFIX + "all_exam_sst.html.gz"), 65536);
-                    return new WebResourceResponse("text/html", "UTF-8", 200, "OK", headers, gzStream);
+                    InputStream gzBin = new GZIPInputStream(context.getAssets().open(ASSET_PREFIX + "all_exam_sst.gzbin"), 65536);
+                    return new WebResourceResponse("text/html", "UTF-8", 200, "OK", headers, gzBin);
+                } catch (Throwable ignored0) {
+                    try {
+                        InputStream plain = context.getAssets().open(ASSET_PREFIX + "all_exam_sst.html");
+                        return new WebResourceResponse("text/html", "UTF-8", 200, "OK", headers, plain);
+                    } catch (Throwable ignored1) {
+                        InputStream gzStream = new GZIPInputStream(context.getAssets().open(ASSET_PREFIX + "all_exam_sst.html.gz"), 65536);
+                        return new WebResourceResponse("text/html", "UTF-8", 200, "OK", headers, gzStream);
+                    }
                 }
             }
 

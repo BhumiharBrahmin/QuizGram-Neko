@@ -375,7 +375,8 @@ public final class QuizGramPdfViewer {
             topDiv.setBackgroundColor(dividerColor);
             card.addView(topDiv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1));
 
-            // PDF render viewport
+            // PDF render viewport wrapped in FrameLayout to support draggable Reading Ruler
+            FrameLayout viewportFrame = new FrameLayout(activity);
             ScrollView vScroll = new ScrollView(activity);
             vScroll.setBackgroundColor(0xFFECEFF4);
             HorizontalScrollView hScroll = new HorizontalScrollView(activity);
@@ -386,7 +387,38 @@ public final class QuizGramPdfViewer {
             pageImg.setBackgroundColor(Color.WHITE);
             hScroll.addView(pageImg, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             vScroll.addView(hScroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            card.addView(vScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
+            viewportFrame.addView(vScroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            // Draggable translucent Reading Ruler strip (guides eye movement & reduces line re-reading)
+            final View readingRuler = new View(activity);
+            GradientDrawable rulerBg = new GradientDrawable();
+            rulerBg.setColor(0x28F59E0B);
+            rulerBg.setStroke(AndroidUtilities.dp(1), 0x88D97706);
+            readingRuler.setBackground(rulerBg);
+            final FrameLayout.LayoutParams rulerLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(34));
+            rulerLp.gravity = Gravity.TOP;
+            rulerLp.topMargin = AndroidUtilities.dp(110);
+            readingRuler.setVisibility(QuizGramFocusVisuals.isReadingRuler(activity) ? View.VISIBLE : View.GONE);
+            final float[] rulerDownY = {0f};
+            final int[] rulerStartTop = {0};
+            readingRuler.setOnTouchListener((v, e) -> {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        rulerDownY[0] = e.getRawY();
+                        rulerStartTop[0] = rulerLp.topMargin;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        int maxTop = Math.max(0, viewportFrame.getHeight() - rulerLp.height);
+                        int nt = Math.max(0, Math.min(maxTop, rulerStartTop[0] + Math.round(e.getRawY() - rulerDownY[0])));
+                        rulerLp.topMargin = nt;
+                        readingRuler.setLayoutParams(rulerLp);
+                        return true;
+                    default:
+                        return false;
+                }
+            });
+            viewportFrame.addView(readingRuler, rulerLp);
+            card.addView(viewportFrame, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
 
             View botDiv = new View(activity);
             botDiv.setBackgroundColor(dividerColor);
@@ -411,14 +443,26 @@ public final class QuizGramPdfViewer {
             TextView prevBtn = makePillBtn(activity, "‹", primaryText, Theme.multAlpha(mutedText, 0.14f));
             TextView pageLabel = makePillBtn(activity, (currentPage[0] + 1) + " / " + pageCount, accent, Theme.multAlpha(accent, 0.12f));
             TextView nextBtn = makePillBtn(activity, "›", primaryText, Theme.multAlpha(mutedText, 0.14f));
+            TextView rulerBtn = makePillBtn(activity, "Ruler",
+                    QuizGramFocusVisuals.isReadingRuler(activity) ? 0xFFB45309 : primaryText,
+                    QuizGramFocusVisuals.isReadingRuler(activity) ? 0x26F59E0B : Theme.multAlpha(mutedText, 0.14f));
             TextView zoomBtn = makePillBtn(activity, "1.0×", primaryText, Theme.multAlpha(mutedText, 0.14f));
             TextView modeBtn = makePillBtn(activity, "Day", primaryText, Theme.multAlpha(mutedText, 0.14f));
 
-            footer.addView(prevBtn, LayoutHelper.createLinear(36, 32, 0, 0, 5, 0));
-            footer.addView(pageLabel, LayoutHelper.createLinear(0, 32, 1f, 0, 0, 5, 0));
-            footer.addView(nextBtn, LayoutHelper.createLinear(36, 32, 0, 0, 6, 0));
-            footer.addView(zoomBtn, LayoutHelper.createLinear(48, 32, 0, 0, 5, 0));
-            footer.addView(modeBtn, LayoutHelper.createLinear(54, 32));
+            rulerBtn.setOnClickListener(v -> {
+                boolean next = !QuizGramFocusVisuals.isReadingRuler(activity);
+                QuizGramFocusVisuals.setReadingRuler(activity, next);
+                readingRuler.setVisibility(next ? View.VISIBLE : View.GONE);
+                rulerBtn.setTextColor(next ? 0xFFB45309 : primaryText);
+                rulerBtn.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), next ? 0x26F59E0B : Theme.multAlpha(mutedText, 0.14f)));
+            });
+
+            footer.addView(prevBtn, LayoutHelper.createLinear(34, 32, 0, 0, 4, 0));
+            footer.addView(pageLabel, LayoutHelper.createLinear(0, 32, 1f, 0, 0, 4, 0));
+            footer.addView(nextBtn, LayoutHelper.createLinear(34, 32, 0, 0, 4, 0));
+            footer.addView(rulerBtn, LayoutHelper.createLinear(48, 32, 0, 0, 4, 0));
+            footer.addView(zoomBtn, LayoutHelper.createLinear(44, 32, 0, 0, 4, 0));
+            footer.addView(modeBtn, LayoutHelper.createLinear(50, 32));
             card.addView(footer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 42));
 
             // Default phone-sized window on tablet

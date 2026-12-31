@@ -109,6 +109,13 @@ public final class QuizGramCacheManager {
         if (context == null || !cleaning.compareAndSet(false, true)) {
             return lastMeasuredBytes;
         }
+        if (!forceDeleteAllAboveZero && QuizGramFocusVisuals.isQuizBoost(context) && lastMeasuredBytes >= 0L) {
+            int cap = QuizGramConfig.getCacheLimitMb(context);
+            if (cap <= 0 || lastMeasuredBytes < (cap + 25L) * BYTES_PER_MB) {
+                cleaning.set(false);
+                return lastMeasuredBytes;
+            }
+        }
         try {
             ArrayList<File> files = collectCacheFiles(context);
             long totalBytes = 0L;

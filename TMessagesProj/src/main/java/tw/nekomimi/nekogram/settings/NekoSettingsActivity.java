@@ -67,6 +67,11 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final int quizGramHomeHeaderRow = rowId++;
     private final int quizGramHideUnreadRow = rowId++;
     private final int quizGramBatterySaverRow = rowId++;
+    private final int quizGramQuizBoostRow = rowId++;
+    private final int quizGramQuizTunnelRow = rowId++;
+    private final int quizGramGrayscaleRow = rowId++;
+    private final int quizGramWarmTintRow = rowId++;
+    private final int quizGramReadingRulerRow = rowId++;
     private final int generalRow = rowId++;
     private final int appearanceRow = rowId++;
     private final int chatRow = rowId++;
@@ -205,6 +210,21 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asCheck(quizGramHideUnreadRow, "Hide Unread Counts", "Hide unread badges on folders & chats")
                 .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHideUnreadCounts(getParentActivity()))
                 .slug("quizgram_hide_unread"));
+        items.add(UItem.asCheck(quizGramQuizBoostRow, "Live Quiz Boost", "Keep screen awake & defer background I/O")
+                .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.isQuizBoost(getParentActivity()))
+                .slug("quizgram_quiz_boost"));
+        items.add(UItem.asCheck(quizGramQuizTunnelRow, "Quiz Tunnel View", "Hide peripheral stories/clutter during quizzes")
+                .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.isQuizTunnelMode(getParentActivity()))
+                .slug("quizgram_quiz_tunnel"));
+        items.add(UItem.asCheck(quizGramGrayscaleRow, "Grayscale Study Mode", "Remove distracting colors (GPU accelerated)")
+                .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.isGrayscaleMode(getParentActivity()))
+                .slug("quizgram_grayscale"));
+        items.add(UItem.asCheck(quizGramWarmTintRow, "Warm Eye-Comfort Tint", "Soft amber blue-light filter for night study")
+                .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.isWarmTint(getParentActivity()))
+                .slug("quizgram_warm_tint"));
+        items.add(UItem.asCheck(quizGramReadingRulerRow, "PDF Reading Ruler", "Draggable focus line inside PDF viewer")
+                .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.isReadingRuler(getParentActivity()))
+                .slug("quizgram_reading_ruler"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("Privacy & Performance"));
@@ -286,6 +306,27 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         } else if (id == quizGramBatterySaverRow) {
             boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBatterySaver(getParentActivity());
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.setBatterySaver(getParentActivity(), next);
+            listView.adapter.update(true);
+        } else if (id == quizGramQuizBoostRow) {
+            boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.isQuizBoost(getParentActivity());
+            tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.setQuizBoost(getParentActivity(), next);
+            listView.adapter.update(true);
+        } else if (id == quizGramQuizTunnelRow) {
+            boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.isQuizTunnelMode(getParentActivity());
+            tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.setQuizTunnelMode(getParentActivity(), next);
+            org.telegram.messenger.NotificationCenter.getInstance(currentAccount).postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload);
+            listView.adapter.update(true);
+        } else if (id == quizGramGrayscaleRow) {
+            boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.isGrayscaleMode(getParentActivity());
+            tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.setGrayscaleMode(getParentActivity(), next);
+            listView.adapter.update(true);
+        } else if (id == quizGramWarmTintRow) {
+            boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.isWarmTint(getParentActivity());
+            tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.setWarmTint(getParentActivity(), next);
+            listView.adapter.update(true);
+        } else if (id == quizGramReadingRulerRow) {
+            boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.isReadingRuler(getParentActivity());
+            tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.setReadingRuler(getParentActivity(), next);
             listView.adapter.update(true);
         } else if (id == quizGramEditTabsRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showFolderTabsPickerDialog(this, () -> listView.adapter.update(true));

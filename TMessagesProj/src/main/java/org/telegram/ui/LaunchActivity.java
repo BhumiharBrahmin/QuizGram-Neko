@@ -7265,6 +7265,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         super.onResume();
         tw.nekomimi.nekogram.quizgram.QuizGramCrashGuard.mark("LaunchActivity.onResume");
         tw.nekomimi.nekogram.quizgram.QuizGramConfig.applyHighRefreshRate(this);
+        tw.nekomimi.nekogram.quizgram.QuizGramFocusVisuals.applyToActivity(this);
         try {
             View decor = getWindow() != null ? getWindow().getDecorView() : null;
             if (decor != null) {

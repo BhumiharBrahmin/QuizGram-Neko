@@ -102,6 +102,7 @@ public final class QuizGramStudyHub {
     private static CountDownTimer activeTimer;
     private static boolean timerRunning = false;
     private static long remainingMs = 0L;
+    private static long timerTotalMs = 0L;
     private static volatile boolean selectedOnlyLoaded = false;
     private static volatile boolean selectedOnlyCached = false;
     private static volatile boolean headerPrefsLoaded = false;
@@ -668,10 +669,17 @@ public final class QuizGramStudyHub {
         fragment.showDialog(builder.create());
     }
 
+    public static float getTimerProgressFraction() {
+        if (!timerRunning || timerTotalMs <= 0L) return 0f;
+        float done = 1f - ((float) remainingMs / (float) timerTotalMs);
+        return Math.max(0.01f, Math.min(1f, done));
+    }
+
     private static void startTimer(Context ctx, int minutes, Runnable onUpdated) {
         stopTimer();
         timerRunning = true;
         remainingMs = minutes * 60L * 1000L;
+        timerTotalMs = remainingMs;
         final Context appCtx = ctx.getApplicationContext();
         activeTimer = new CountDownTimer(remainingMs, 1000L) {
             @Override
