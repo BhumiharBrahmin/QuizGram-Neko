@@ -59,10 +59,20 @@ public final class QuizGramStudyHub {
     private static final String KEY_EXAM_NAME = "exam_name";
     private static final String KEY_EXAM_TARGET_MS = "exam_target_ms";
     private static final String KEY_FOCUS_ALLOWED_IDS = "focus_allowed_dialog_ids";
+    private static final String KEY_SELECTED_ONLY_MODE = "selected_only_mode";
+    private static final String KEY_HEADER_MODE = "header_mode";
+    private static final String KEY_CUSTOM_MOTTO = "custom_motto";
+    private static final String KEY_DAILY_TARGET_MIN = "daily_target_min";
 
     private static CountDownTimer activeTimer;
     private static boolean timerRunning = false;
     private static long remainingMs = 0L;
+    private static volatile boolean selectedOnlyLoaded = false;
+    private static volatile boolean selectedOnlyCached = false;
+    private static volatile boolean headerPrefsLoaded = false;
+    private static volatile int headerModeCached = 0; // 0=Exam+Timer, 1=Streak+Timer, 2=Motto+Timer, 3=Date only
+    private static volatile String customMottoCached = "AIR-1 • BPSC TRE 4.0";
+    private static volatile int dailyTargetMinCached = 120;
     private static final List<Runnable> timerListeners = new CopyOnWriteArrayList<>();
 
     private QuizGramStudyHub() {
@@ -114,6 +124,166 @@ public final class QuizGramStudyHub {
 
     public static boolean isTimerRunning() {
         return timerRunning;
+    }
+
+    // ---- 1-Tap Selected Chats Only (Zen Whitelist Mode — no timer needed) ----
+
+    public static boolean isSelectedOnlyMode(Context ctx) {
+        if (!selectedOnlyLoaded && ctx != null) {
+            selectedOnlyCached = prefs(ctx).getBoolean(KEY_SELECTED_ONLY_MODE, false);
+            selectedOnlyLoaded = true;
+        }
+        return selectedOnlyCached;
+    }
+
+    public static void setSelectedOnlyMode(Context ctx, boolean enabled) {
+        selectedOnlyCached = enabled;
+        selectedOnlyLoaded = true;
+        if (ctx != null) {
+            prefs(ctx).edit().putBoolean(KEY_SELECTED_ONLY_MODE, enabled).apply();
+        }
+        notifyTimerListeners();
+        reloadAllDialogs();
+    }
+
+    public static boolean toggleSelectedOnlyMode(Context ctx) {
+        boolean next = !isSelectedOnlyMode(ctx);
+        setSelectedOnlyMode(ctx, next);
+        return next;
+    }
+
+    // ---- Customizable Home Header & Study Persona Studio ----
+
+    private static void ensureHeaderPrefs(Context ctx) {
+        if (!headerPrefsLoaded && ctx != null) {
+            SharedPreferences p = prefs(ctx);
+            headerModeCached = p.getInt(KEY_HEADER_MODE, 0);
+            String m = p.getString(KEY_CUSTOM_MOTTO, "AIR-1 • BPSC TRE 4.0");
+            customMottoCached = (m == null || m.trim().isEmpty()) ? "AIR-1 • BPSC TRE 4.0" : m.trim();
+            dailyTargetMinCached = Math.max(15, p.getInt(KEY_DAILY_TARGET_MIN, 120));
+            headerPrefsLoaded = true;
+        }
+    }
+
+    public static String getHeaderTitle(Context ctx) {
+        ensureHeaderPrefs(ctx);
+        if (headerModeCached == 1 && ctx != null) {
+            SharedPreferences p = prefs(ctx);
+            int streak = p.getInt(KEY_STREAK_DAYS, 0);
+            int mins = todayKey().equals(p.getString(KEY_LAST_STUDY_DATE, "")) ? p.getInt(KEY_TODAY_MINUTES, 0) : 0;
+            return "🔥 " + streak + "d · " + mins + "/" + dailyTargetMinCached + "m";
+        }
+        if (headerModeCached == 2) {
+            return customMottoCached;
+        }
+        return getExamTitleWithDate(ctx);
+    }
+
+    public static String getHeaderSubtitle(Context ctx) {
+        ensureHeaderPrefs(ctx);
+        if (headerModeCached == 3) {
+            return isSelectedOnlyMode(ctx) ? "★ Selected Chats Only" : null;
+        }
+        String timer = getExamTimerOnly(ctx);
+        if (headerModeCached == 1) {
+            return (isSelectedOnlyMode(ctx) ? "★ Only · " : "") + getEffectiveExamName(ctx) + " · " + timer;
+        }
+        return (isSelectedOnlyMode(ctx) ? "★ Only · " : "") + timer;
+    }
+
+    public static void showHeaderStudioDialog(BaseFragment fragment, Runnable onDone) {
+        if (fragment == null) return;
+        Activity activity = fragment.getParentActivity();
+        if (activity == null) return;
+        ensureHeaderPrefs(activity);
+
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(10), AndroidUtilities.dp(20), AndroidUtilities.dp(6));
+
+        TextView desc = new TextView(activity);
+        desc.setText("Customize your permanent Home header (QuizGram title is permanently hidden):");
+        desc.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        desc.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        box.addView(desc, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+
+        final String[] modeLabels = new String[]{
+                "Exam Date + Live Timer (Default)",
+                "🔥 Streak + Daily Target + Timer",
+                "Custom Motto + Live Timer",
+                "Exam Date Only (Minimal)"
+        };
+        final int[] pickedMode = new int[]{headerModeCached};
+        final android.widget.RadioGroup rg = new android.widget.RadioGroup(activity);
+        rg.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < modeLabels.length; i++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(activity);
+            rb.setId(1000 + i);
+            rb.setText(modeLabels[i]);
+            rb.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            rb.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+            rb.setChecked(i == pickedMode[0]);
+            rb.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(6), AndroidUtilities.dp(4), AndroidUtilities.dp(6));
+            rg.addView(rb);
+        }
+        rg.setOnCheckedChangeListener((g, id) -> pickedMode[0] = Math.max(0, id - 1000));
+        box.addView(rg, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+
+        TextView mottoLbl = new TextView(activity);
+        mottoLbl.setText("Custom Motto (for Mode 3):");
+        mottoLbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
+        mottoLbl.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        box.addView(mottoLbl);
+
+        EditText mottoInput = new EditText(activity);
+        mottoInput.setSingleLine(true);
+        mottoInput.setText(customMottoCached);
+        mottoInput.setHint("e.g. AIR-1 • Keshav Singh");
+        mottoInput.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        box.addView(mottoInput, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 10));
+
+        TextView targetLbl = new TextView(activity);
+        targetLbl.setText("Daily Study Target (minutes):");
+        targetLbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f);
+        targetLbl.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        box.addView(targetLbl);
+
+        EditText targetInput = new EditText(activity);
+        targetInput.setSingleLine(true);
+        targetInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        targetInput.setText(String.valueOf(dailyTargetMinCached));
+        targetInput.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        box.addView(targetInput, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 4));
+
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(box);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Header & Study Studio");
+        builder.setView(scroll);
+        builder.setPositiveButton("Save", (d, w) -> {
+            String newMotto = mottoInput.getText().toString().trim();
+            if (newMotto.isEmpty()) newMotto = "AIR-1 • BPSC TRE 4.0";
+            int newTarget = dailyTargetMinCached;
+            try {
+                newTarget = Math.max(15, Math.min(960, Integer.parseInt(targetInput.getText().toString().trim())));
+            } catch (Throwable ignored) {
+            }
+            headerModeCached = pickedMode[0];
+            customMottoCached = newMotto;
+            dailyTargetMinCached = newTarget;
+            headerPrefsLoaded = true;
+            prefs(activity).edit()
+                    .putInt(KEY_HEADER_MODE, headerModeCached)
+                    .putString(KEY_CUSTOM_MOTTO, customMottoCached)
+                    .putInt(KEY_DAILY_TARGET_MIN, dailyTargetMinCached)
+                    .apply();
+            notifyTimerListeners();
+            Toast.makeText(activity, "Header updated!", Toast.LENGTH_SHORT).show();
+            if (onDone != null) onDone.run();
+        });
+        builder.setNegativeButton("Cancel", null);
+        fragment.showDialog(builder.create());
     }
 
     public static String getTimerShortLabel() {

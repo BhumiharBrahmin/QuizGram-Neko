@@ -3175,11 +3175,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             qgTimerPill.setGravity(Gravity.CENTER);
             qgTimerPill.setSingleLine(true);
             qgTimerPill.setPadding(dp(9), dp(4), dp(9), dp(4));
+            final android.widget.TextView qgOnlyPill = new android.widget.TextView(getParentActivity());
+            qgOnlyPill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            qgOnlyPill.setTypeface(AndroidUtilities.bold());
+            qgOnlyPill.setGravity(Gravity.CENTER);
+            qgOnlyPill.setSingleLine(true);
+            qgOnlyPill.setPadding(dp(9), dp(4), dp(9), dp(4));
+            final boolean[] qgLastOnly = new boolean[]{!tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isSelectedOnlyMode(getParentActivity())};
             final boolean[] qgLastRunning = new boolean[]{!tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning()};
             final String[] qgLastPillText = new String[]{""};
             final String[] qgLastTitle = new String[]{""};
             final Runnable qgUpdateTimerPill = () -> {
                 boolean running = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning();
+                boolean onlyOn = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isSelectedOnlyMode(getParentActivity());
                 String pillTxt = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getTimerShortLabel();
                 if (!pillTxt.equals(qgLastPillText[0])) {
                     qgLastPillText[0] = pillTxt;
@@ -3192,18 +3200,23 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     qgTimerPill.setTextColor(fgColor);
                     qgTimerPill.setBackground(Theme.createRoundRectDrawable(dp(12), bgColor));
                 }
-                // Replace top-left "QuizGram" title with stacked Exam Date (top) & live Timer (bottom)
+                if (onlyOn != qgLastOnly[0]) {
+                    qgLastOnly[0] = onlyOn;
+                    qgOnlyPill.setText(onlyOn ? "★ Only" : "Only");
+                    int bgOnly = onlyOn ? 0x28F59E0B : Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultIcon), 0.12f);
+                    int fgOnly = onlyOn ? 0xFFD97706 : getThemedColor(Theme.key_actionBarDefaultIcon);
+                    qgOnlyPill.setTextColor(fgOnly);
+                    qgOnlyPill.setBackground(Theme.createRoundRectDrawable(dp(12), bgOnly));
+                }
+                // Permanently show custom BPSC/Streak/Motto header — NEVER revert to "QuizGram"
                 try {
                     if (actionBar != null) {
-                        int st = ConnectionsManager.getInstance(currentAccount).getConnectionState();
-                        if (st == ConnectionsManager.ConnectionStateConnected) {
-                            String newTitle = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getExamTitleWithDate(getParentActivity());
-                            if (!newTitle.equals(qgLastTitle[0])) {
-                                qgLastTitle[0] = newTitle;
-                                actionBar.setTitle(newTitle);
-                            }
-                            actionBar.setSubtitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getExamTimerOnly(getParentActivity()));
+                        String newTitle = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderTitle(getParentActivity());
+                        if (!newTitle.equals(qgLastTitle[0])) {
+                            qgLastTitle[0] = newTitle;
+                            actionBar.setTitle(newTitle);
                         }
+                        actionBar.setSubtitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderSubtitle(getParentActivity()));
                     }
                 } catch (Throwable ignored) {
                 }
@@ -3216,6 +3229,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             };
             qgUpdateTimerPill.run();
+            qgOnlyPill.setOnClickListener(v -> {
+                boolean next = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.toggleSelectedOnlyMode(getParentActivity());
+                int cnt = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getFocusAllowedDialogIds(getParentActivity()).size();
+                android.widget.Toast.makeText(getParentActivity(),
+                        next ? ("Selected Chats Only: ON (" + cnt + " chats + Saved)") : "Selected Chats Only: OFF (All chats shown)",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                qgUpdateTimerPill.run();
+            });
+            qgOnlyPill.setOnLongClickListener(v -> {
+                tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showFocusAllowedChatsDialog(DialogsActivity.this, currentAccount, qgUpdateTimerPill);
+                return true;
+            });
             qgTimerPill.setOnClickListener(v -> tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showPomodoroDialog(DialogsActivity.this, qgUpdateTimerPill));
             qgTimerPill.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override
@@ -3232,6 +3257,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     AndroidUtilities.cancelRunOnUIThread(qgCountdownTick[0]);
                 }
             });
+            menu.addView(qgOnlyPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 28, Gravity.CENTER_VERTICAL, 0, 0, 4, 0));
             menu.addView(qgTimerPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 28, Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
 
         }
@@ -3533,7 +3559,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else {
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
-                actionBar.setTitle(TypefaceHelper.getTitleText(), statusDrawable);
+                actionBar.setTitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderTitle(getParentActivity()));
+                actionBar.setSubtitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderSubtitle(getParentActivity()));
                 updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);
             }
             if (folderId == 0) {
@@ -11335,7 +11362,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (source == null) {
             return new ArrayList<>();
         }
-        boolean focusActive = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning();
+        boolean focusActive = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning()
+                || tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isSelectedOnlyMode(getParentActivity());
         boolean hideDm = tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHidePersonalChats(getParentActivity());
         if (!focusActive && !hideDm) {
             return source;
@@ -13853,8 +13881,25 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         actionBar.setSubtitle(null);
                     }
                 }));
+        final boolean qgFocusOn = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning();
+        io.addChecked(qgFocusOn, "Focus Mode (Timer)", () ->
+                tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showPomodoroDialog(DialogsActivity.this, null));
+        final boolean qgOnlyOn = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isSelectedOnlyMode(getParentActivity());
+        io.addChecked(qgOnlyOn, "Selected Chats Only", () -> {
+            boolean next = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.toggleSelectedOnlyMode(getParentActivity());
+            android.widget.Toast.makeText(getParentActivity(),
+                    next ? "Selected Chats Only: ON" : "Selected Chats Only: OFF (All chats restored)",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        });
         io.add(R.drawable.msg_groups, "Focus Allowed Chats", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showFocusAllowedChatsDialog(DialogsActivity.this, currentAccount, null));
+        io.add(R.drawable.msg_customize, "Header & Study Studio", () ->
+                tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showHeaderStudioDialog(DialogsActivity.this, () -> {
+                    if (actionBar != null && folderId == 0 && communityId == 0 && !onlySelect) {
+                        actionBar.setTitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderTitle(getParentActivity()));
+                        actionBar.setSubtitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderSubtitle(getParentActivity()));
+                    }
+                }));
         io.add(R.drawable.msg_edit, "Edit Bottom Tabs", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramConfig.showBottomTabsEditorDialog(DialogsActivity.this, null));
         io.add(R.drawable.msg_cancel, "Kill Switch (Fresh Close)", () ->
@@ -14733,7 +14778,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         actionBar.setPopupItemsColor(getThemedColor(Theme.key_actionBarDefaultSubmenuItemIcon), true, true);
                         actionBar.setPopupItemsSelectorColor(getThemedColor(Theme.key_dialogButtonSelector), true);
                         actionBar.updateColors();
-                        actionBar.setTitle(TypefaceHelper.getTitleText(), statusDrawable);
+                        if (!onlySelect && folderId == 0 && communityId == 0) {
+                            actionBar.setTitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderTitle(getParentActivity()));
+                            actionBar.setSubtitle(tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderSubtitle(getParentActivity()));
+                        } else if (communityId != 0 && community != null) {
+                            actionBar.setTitle(DialogObject.getName(community));
+                        }
                     }
                     if (statusDrawable != null) {
                         updateStatusColors();
