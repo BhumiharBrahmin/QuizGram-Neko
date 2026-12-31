@@ -8587,6 +8587,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     public boolean showChatPreview(DialogCell cell) {
+        if (cell == null || getParentActivity() == null || parentLayout == null
+                || parentLayout.isInPreviewMode() || parentLayout.checkTransitionAnimation()
+                || parentLayout.isPreviewOpenAnimationInProgress()) {
+            return false;
+        }
         final boolean isCommunityCell = cell.isDialogCommunity();
         if (isCommunityCell) {
         //    return false;
@@ -8939,41 +8944,52 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
 
-        if (isCommunityCell) {
-            if (searchString != null) {
-                getNotificationCenter().postNotificationName(NotificationCenter.closeChats);
-            }
-            prepareBlurBitmap();
-            parentLayout.setHighlightActionButtons(true);
+        try {
+            if (isCommunityCell) {
+                if (searchString != null) {
+                    getNotificationCenter().postNotificationName(NotificationCenter.closeChats);
+                }
+                if (!tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBatterySaver(getParentActivity())) {
+                    prepareBlurBitmap();
+                }
+                parentLayout.setHighlightActionButtons(true);
 
-            args = new Bundle();
-            args.putLong("community_id", -dialogId);
-            DialogsActivity dialogsActivity = new DialogsActivity(args);
-            if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                presentFragmentAsPreview(previewActivity[0] = dialogsActivity);
-            } else {
-                presentFragmentAsPreviewWithMenu(previewActivity[0] = dialogsActivity, previewMenu[0]);
-            }
-        } else if (getMessagesController().checkCanOpenChat(args, DialogsActivity.this)) {
-            if (searchString != null) {
-                getNotificationCenter().postNotificationName(NotificationCenter.closeChats);
-            }
-            prepareBlurBitmap();
-            parentLayout.setHighlightActionButtons(true);
-            final ChatActivity chatActivity1 = new ChatActivity(args);
-            if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
-                presentFragmentAsPreview(previewActivity[0] = chatActivity1);
-            } else {
-                presentFragmentAsPreviewWithMenu(previewActivity[0] = chatActivity1, previewMenu[0]);
-                if (chatActivity1 != null) {
-                    chatActivity1.allowExpandPreviewByClick = true;
-                    try {
-                        chatActivity1.getAvatarContainer().getAvatarImageView().performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
-                    } catch (Exception ignore) {
+                args = new Bundle();
+                args.putLong("community_id", -dialogId);
+                DialogsActivity dialogsActivity = new DialogsActivity(args);
+                if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
+                    presentFragmentAsPreview(previewActivity[0] = dialogsActivity);
+                } else {
+                    presentFragmentAsPreviewWithMenu(previewActivity[0] = dialogsActivity, previewMenu[0]);
+                }
+            } else if (getMessagesController().checkCanOpenChat(args, DialogsActivity.this)) {
+                if (searchString != null) {
+                    getNotificationCenter().postNotificationName(NotificationCenter.closeChats);
+                }
+                if (!tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBatterySaver(getParentActivity())) {
+                    prepareBlurBitmap();
+                }
+                parentLayout.setHighlightActionButtons(true);
+                final ChatActivity chatActivity1 = new ChatActivity(args);
+                if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
+                    presentFragmentAsPreview(previewActivity[0] = chatActivity1);
+                } else {
+                    presentFragmentAsPreviewWithMenu(previewActivity[0] = chatActivity1, previewMenu[0]);
+                    if (chatActivity1 != null) {
+                        chatActivity1.allowExpandPreviewByClick = true;
+                        try {
+                            chatActivity1.getAvatarContainer().getAvatarImageView().performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+                        } catch (Exception ignore) {
+                        }
                     }
                 }
+                return true;
             }
-            return true;
+        } catch (Throwable ignored) {
+            try {
+                finishPreviewFragment();
+            } catch (Throwable ignored2) {
+            }
         }
         return false;
     }

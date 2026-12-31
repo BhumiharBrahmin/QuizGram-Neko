@@ -566,14 +566,48 @@ public class QuizGramConfig {
         fragment.showDialog(builder.create());
     }
 
-    // ---- 120 FPS High Refresh Rate ----
+    // ---- High Refresh Rate (up to 144 Hz) & Battery Saver ----
+
+    private static final String KEY_BATTERY_SAVER = "qg_battery_saver";
+    private static volatile boolean forceHighHzLoaded = false;
+    private static volatile boolean forceHighHzCached = true;
+    private static volatile boolean batterySaverLoaded = false;
+    private static volatile boolean batterySaverCached = true;
+
+    public static boolean isBatterySaver(Context context) {
+        if (!batterySaverLoaded) {
+            SharedPreferences prefs = getPrefs(context);
+            if (prefs != null) {
+                batterySaverCached = prefs.getBoolean(KEY_BATTERY_SAVER, true);
+                batterySaverLoaded = true;
+            }
+        }
+        return batterySaverCached;
+    }
+
+    public static void setBatterySaver(Context context, boolean enable) {
+        batterySaverCached = enable;
+        batterySaverLoaded = true;
+        SharedPreferences prefs = getPrefs(context);
+        if (prefs != null) {
+            prefs.edit().putBoolean(KEY_BATTERY_SAVER, enable).apply();
+        }
+    }
 
     public static boolean isForce120Fps(Context context) {
-        SharedPreferences prefs = getPrefs(context);
-        return prefs == null || prefs.getBoolean(KEY_FORCE_120_FPS, true);
+        if (!forceHighHzLoaded) {
+            SharedPreferences prefs = getPrefs(context);
+            if (prefs != null) {
+                forceHighHzCached = prefs.getBoolean(KEY_FORCE_120_FPS, true);
+                forceHighHzLoaded = true;
+            }
+        }
+        return forceHighHzCached;
     }
 
     public static void setForce120Fps(Context context, boolean enable) {
+        forceHighHzCached = enable;
+        forceHighHzLoaded = true;
         SharedPreferences prefs = getPrefs(context);
         if (prefs != null) {
             prefs.edit().putBoolean(KEY_FORCE_120_FPS, enable).apply();
@@ -611,16 +645,28 @@ public class QuizGramConfig {
                     android.view.Display.Mode[] modes = display.getSupportedModes();
                     android.view.Display.Mode bestMode = currentMode;
                     for (android.view.Display.Mode mode : modes) {
-                        if (mode.getPhysicalWidth() == currentMode.getPhysicalWidth()
-                                && mode.getPhysicalHeight() == currentMode.getPhysicalHeight()
-                                && mode.getRefreshRate() > bestMode.getRefreshRate()) {
+                        boolean sameRes = Math.abs(mode.getPhysicalWidth() - currentMode.getPhysicalWidth()) <= 4
+                                && Math.abs(mode.getPhysicalHeight() - currentMode.getPhysicalHeight()) <= 4;
+                        if (sameRes && mode.getRefreshRate() > bestMode.getRefreshRate()) {
                             bestMode = mode;
                         }
                     }
+                    // Fallback: if no mode matched exact width/height, pick highest refresh rate available (e.g. 144Hz mode)
+                    if (bestMode.getRefreshRate() < 120f) {
+                        for (android.view.Display.Mode mode : modes) {
+                            if (mode.getRefreshRate() > bestMode.getRefreshRate()) {
+                                bestMode = mode;
+                            }
+                        }
+                    }
                     if (bestMode != null && bestMode.getRefreshRate() >= 60f) {
-                        lp.preferredDisplayModeId = bestMode.getModeId();
-                        lp.preferredRefreshRate = bestMode.getRefreshRate();
-                        window.setAttributes(lp);
+                        int targetId = bestMode.getModeId();
+                        float targetHz = bestMode.getRefreshRate();
+                        if (lp.preferredDisplayModeId != targetId || Math.abs(lp.preferredRefreshRate - targetHz) > 0.5f) {
+                            lp.preferredDisplayModeId = targetId;
+                            lp.preferredRefreshRate = targetHz;
+                            window.setAttributes(lp);
+                        }
                     }
                 }
             }

@@ -66,6 +66,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final int quizGramSelectedOnlyRow = rowId++;
     private final int quizGramHomeHeaderRow = rowId++;
     private final int quizGramHideUnreadRow = rowId++;
+    private final int quizGramBatterySaverRow = rowId++;
     private final int generalRow = rowId++;
     private final int appearanceRow = rowId++;
     private final int chatRow = rowId++;
@@ -210,9 +211,12 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asButtonSubtext(quizGramPrivacyRow, R.drawable.msg_secret, "Ghost Mode & Privacy", tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.getSummaryStatus()).slug("quizgram_privacy"));
         items.add(UItem.asButtonSubtext(quizGramVaultRow, R.drawable.msg_delete, "Deleted Messages", tw.nekomimi.nekogram.quizgram.QuizGramPrivacy.getDeletedCount() + " saved").slug("quizgram_vault"));
         items.add(UItem.asButtonSubtext(quizGramCacheLimitRow, R.drawable.msg_clear, "Cache Limit", tw.nekomimi.nekogram.quizgram.QuizGramCacheManager.getCacheStatusLabel(getParentActivity())).slug("quizgram_cache_limit"));
-        items.add(UItem.asCheck(quizGram120FpsRow, "120 FPS Mode", "Use highest display refresh rate")
+        items.add(UItem.asCheck(quizGram120FpsRow, "High Refresh Rate (up to 144 Hz)", "Use maximum display refresh rate")
                 .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramConfig.isForce120Fps(getParentActivity()))
                 .slug("quizgram_120fps"));
+        items.add(UItem.asCheck(quizGramBatterySaverRow, "Battery Saver", "Disable heavy preview blur & reduce wakeups")
+                .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBatterySaver(getParentActivity()))
+                .slug("quizgram_battery_saver"));
         items.add(UItem.asButtonSubtext(quizGramRecorderRow, R.drawable.msg_calls, tw.nekomimi.nekogram.quizgram.QuizGramCallRecorder.isRecording() ? "Stop Recording" : "Audio Recorder", "Saves call & VC audio to Downloads").slug("quizgram_recorder"));
         items.add(UItem.asButtonSubtext(quizGramApiRow, R.drawable.msg_secret, "API Credentials", tw.nekomimi.nekogram.quizgram.QuizGramConfig.hasValidApiCredentials() ? "Configured" : "Set API ID & Hash").slug("quizgram_api"));
         items.add(UItem.asButtonSubtext(quizGramKillSwitchRow, R.drawable.msg_cancel, "Kill Switch", "Close app cleanly for a fresh start").slug("quizgram_kill"));
@@ -278,6 +282,10 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         } else if (id == quizGram120FpsRow) {
             boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isForce120Fps(getParentActivity());
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.setForce120Fps(getParentActivity(), next);
+            listView.adapter.update(true);
+        } else if (id == quizGramBatterySaverRow) {
+            boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isBatterySaver(getParentActivity());
+            tw.nekomimi.nekogram.quizgram.QuizGramConfig.setBatterySaver(getParentActivity(), next);
             listView.adapter.update(true);
         } else if (id == quizGramEditTabsRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showFolderTabsPickerDialog(this, () -> listView.adapter.update(true));

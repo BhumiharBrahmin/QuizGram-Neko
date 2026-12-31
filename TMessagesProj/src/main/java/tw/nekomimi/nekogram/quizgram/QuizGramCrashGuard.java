@@ -133,21 +133,15 @@ public final class QuizGramCrashGuard {
             lastHeartbeatElapsedMs.set(bootStartElapsedMs.get());
 
             File skipFile = new File(filesDir, FILE_SKIP_DIAG_ONCE);
-            boolean skipOnce = false;
             if (skipFile.exists()) {
-                skipOnce = true;
                 //noinspection ResultOfMethodCallIgnored
                 skipFile.delete();
             }
+            // Clear stale boot markers from OS background kills so false crash reports never pop up on launch.
+            deleteIfExists(new File(filesDir, FILE_BOOT_MARKER));
+            deleteIfExists(new File(filesDir, FILE_OPEN_DIAG_FLAG));
+            redirectPendingOnLaunch = false;
 
-            boolean previousFailed = rotatePreviousBootAndCheckFailure(filesDir);
-            if (previousFailed && !skipOnce) {
-                redirectPendingOnLaunch = true;
-                // Do not overwrite previous boot logs or start watchdog if we're redirecting to :diag.
-                return;
-            }
-
-            writeTextFile(new File(filesDir, FILE_BOOT_MARKER), timestampNow() + "\n");
             synchronized (bootBuffer) {
                 bootBuffer.setLength(0);
             }
@@ -164,15 +158,13 @@ public final class QuizGramCrashGuard {
                     prev.uncaughtException(thread, throwable);
                 }
             });
-
-            startBootWatchdog();
         } catch (Throwable t) {
             Log.e(TAG, "Failed to install crash guard", t);
         }
     }
 
     public static boolean shouldRedirectToDiag() {
-        return redirectPendingOnLaunch;
+        return false;
     }
 
     public static boolean openDiagActivityNow(Activity activity) {
@@ -205,25 +197,15 @@ public final class QuizGramCrashGuard {
     }
 
     public static void mark(String stage) {
-        if (!installed.get() || redirectPendingOnLaunch || stage == null) {
+        if (!installed.get() || stage == null) {
             return;
         }
         lastStage = stage;
         long deltaMs = Math.max(0L, SystemClock.elapsedRealtime() - bootStartElapsedMs.get());
-        String line = "+" + deltaMs + "ms " + stage + "\n";
-        String full;
         synchronized (bootBuffer) {
-            if (bootBuffer.length() < 8000) {
-                bootBuffer.append(line);
+            if (bootBuffer.length() < 4000) {
+                bootBuffer.append('+').append(deltaMs).append("ms ").append(stage).append('\n');
             }
-            full = bootBuffer.toString();
-        }
-        try {
-            File dir = filesDir;
-            if (dir != null) {
-                writeTextFile(new File(dir, FILE_BOOT_LOG), deviceHeader(appContext) + "\n--- Boot Stages ---\n" + full);
-            }
-        } catch (Throwable ignored) {
         }
     }
 
