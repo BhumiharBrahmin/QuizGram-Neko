@@ -14,7 +14,6 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.text.TextUtils;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -30,7 +29,6 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -45,6 +43,8 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.DialogsActivity;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLDecoder;
@@ -55,31 +55,25 @@ import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
 /**
- * Integrated offline BPSC TRE 4.0 (TGT 9-10) study hub hosting:
- *  1) BPSC 4.0 Notes & Mock Tests (index.html — 1,986 offline questions & 23 PDFs)
- *  2) All Exam SST Question Bank (all_exam_sst.html.gz — streamed via GZIPInputStream)
- * Served from virtual HTTPS origin https://bpsctre.appassets.local/ for zero CORS issues.
+ * Single unified offline BPSC TRE 4.0 + All Exam SST hub:
+ * - 1,22,639 combined questions (1,20,735 @ALL_EXAM_SST + 1,904 YCT BPSC 4.0)
+ * - 23 built-in offline chapter PDF notes inside the same app ("PDF Notes" tab)
+ * - Tapping any PDF offers QuizGram's draggable Floating PiP PDF Viewer or External App
  */
 public class QuizGramBpscActivity extends BaseFragment {
 
     private static final String VIRTUAL_HOST = "bpsctre.appassets.local";
     private static final String VIRTUAL_ORIGIN = "https://" + VIRTUAL_HOST;
-    private static final String URL_BPSC = VIRTUAL_ORIGIN + "/index.html";
-    private static final String URL_SST = VIRTUAL_ORIGIN + "/all_exam_sst.html";
+    private static final String START_URL = VIRTUAL_ORIGIN + "/all_exam_sst.html";
     private static final String ASSET_PREFIX = "bpsc_app/";
 
     private static final int MENU_SHARE = 1;
     private static final int MENU_FULLSCREEN = 2;
 
     private FrameLayout rootContainer;
-    private FrameLayout webContainer;
     private WebView webView;
     private Dialog fullscreenDialog;
     private boolean isFullscreen = false;
-    private int activeSection = 0; // 0 = BPSC 4.0, 1 = All Exam SST
-
-    private TextView tabBpsc;
-    private TextView tabSst;
 
     private static final String SHARE_INJECT_JS =
             "(function(){"
@@ -102,13 +96,6 @@ public class QuizGramBpscActivity extends BaseFragment {
             + "        else out.push(b.innerText.replace(/\\s+/g,' ').trim());"
             + "      });"
             + "    }"
-            + "    var exp = card.querySelector('.explanation-box, .explanation');"
-            + "    if(exp){"
-            + "      var st = exp.querySelector('strong');"
-            + "      if(st) out.push('\\n' + st.innerText.trim());"
-            + "      var ps = exp.querySelectorAll('p');"
-            + "      if(ps && ps.length && ps[0].innerText.trim()) out.push(ps[0].innerText.trim());"
-            + "    }"
             + "    if(out.length){"
             + "      out.push('\\n— BPSC TRE 4.0 · QuizGram by Keshav Singh');"
             + "      return out.join('\\n');"
@@ -116,36 +103,9 @@ public class QuizGramBpscActivity extends BaseFragment {
             + "  }"
             + "  if(sel) return sel + '\\n\\n— BPSC TRE 4.0 · QuizGram by Keshav Singh';"
             + "  var h = document.querySelector('h1, h2, .section-title');"
-            + "  var t = h ? h.innerText.trim() : 'BPSC TRE 4.0 तैयारी';"
+            + "  var t = h ? h.innerText.trim() : 'BPSC TRE 4.0 SST';"
             + "  return t + '\\n— BPSC TRE 4.0 · QuizGram by Keshav Singh';"
             + "};"
-            + "function attachBtn(){"
-            + "  var card = document.querySelector('.question-card');"
-            + "  if(!card || card.querySelector('.qg-share-q-btn')) return;"
-            + "  var bm = card.querySelector('#bookmarkQBtn');"
-            + "  if(!bm || !bm.parentElement) return;"
-            + "  var btn = document.createElement('button');"
-            + "  btn.type = 'button';"
-            + "  btn.className = 'icon-btn qg-share-q-btn';"
-            + "  btn.title = 'Telegram पर शेयर करें';"
-            + "  btn.setAttribute('aria-label', 'Telegram पर शेयर करें');"
-            + "  btn.style.fontSize = '1.05rem';"
-            + "  btn.style.color = 'var(--accent, #c24a24)';"
-            + "  btn.textContent = '📤';"
-            + "  btn.addEventListener('click', function(e){"
-            + "    e.stopPropagation();"
-            + "    try{"
-            + "      var txt = window.__qgExtractQuestion();"
-            + "      if(window.QuizGramBpsc && window.QuizGramBpsc.shareQuestion){"
-            + "        window.QuizGramBpsc.shareQuestion(txt);"
-            + "      }"
-            + "    }catch(err){}"
-            + "  });"
-            + "  bm.parentElement.insertBefore(btn, bm);"
-            + "}"
-            + "attachBtn();"
-            + "var obs = new MutationObserver(attachBtn);"
-            + "obs.observe(document.body || document.documentElement, {childList:true, subtree:true});"
             + "})();";
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -153,8 +113,8 @@ public class QuizGramBpscActivity extends BaseFragment {
     public View createView(Context context) {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle("BPSC TRE 4.0 · Study Hub");
-        actionBar.setSubtitle("1,22,639 Qs · Notes, Mocks & SST Bank");
+        actionBar.setTitle("BPSC TRE 4.0 · SST");
+        actionBar.setSubtitle("1,22,639 Qs · 23 PDF Notes");
 
         ActionBarMenu menu = actionBar.createMenu();
         menu.addItem(MENU_SHARE, R.drawable.msg_share).setContentDescription("Share question");
@@ -177,32 +137,8 @@ public class QuizGramBpscActivity extends BaseFragment {
             }
         });
 
-        LinearLayout outer = new LinearLayout(context);
-        outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-
-        // Integrated sleek 2-section segmented switcher
-        LinearLayout switcher = new LinearLayout(context);
-        switcher.setOrientation(LinearLayout.HORIZONTAL);
-        switcher.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
-        switcher.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-
-        tabBpsc = makeSectionTab(context, "BPSC 4.0 · Notes & Mocks", () -> switchSection(0));
-        tabSst = makeSectionTab(context, "All Exam SST (1,22,639 Qs)", () -> switchSection(1));
-        switcher.addView(tabBpsc, LayoutHelper.createLinear(0, 34, 1f, 0, 0, 4, 0));
-        switcher.addView(tabSst, LayoutHelper.createLinear(0, 34, 1f, 4, 0, 0, 0));
-        outer.addView(switcher, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-        View divider = new View(context);
-        divider.setBackgroundColor(Theme.getColor(Theme.key_divider));
-        outer.addView(divider, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1));
-
-        webContainer = new FrameLayout(context);
-        webContainer.setBackgroundColor(Color.WHITE);
-        outer.addView(webContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
-
         rootContainer = new FrameLayout(context);
-        rootContainer.addView(outer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        rootContainer.setBackgroundColor(Color.WHITE);
         fragmentView = rootContainer;
 
         webView = new WebView(context);
@@ -242,8 +178,12 @@ public class QuizGramBpscActivity extends BaseFragment {
                 String url = uri.toString();
                 if (url.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
                     if (VIRTUAL_HOST.equalsIgnoreCase(uri.getHost()) || url.startsWith("file:///android_asset/bpsc_app/")) {
-                        exportBundledPdfToDownloads(context, uri);
-                        return true;
+                        String path = uri.getPath();
+                        if (path != null) {
+                            String rel = path.startsWith("/") ? path.substring(1) : path;
+                            openAssetPdfWithViewer(context, rel, rel.substring(rel.lastIndexOf('/') + 1));
+                            return true;
+                        }
                     }
                 }
                 return false;
@@ -259,9 +199,8 @@ public class QuizGramBpscActivity extends BaseFragment {
             }
         });
 
-        updateSectionTabStyles();
-        webView.loadUrl(URL_BPSC);
-        webContainer.addView(webView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        webView.loadUrl(START_URL);
+        rootContainer.addView(webView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         if (AndroidUtilities.isTablet()) {
             AndroidUtilities.runOnUIThread(() -> {
@@ -274,51 +213,11 @@ public class QuizGramBpscActivity extends BaseFragment {
         return fragmentView;
     }
 
-    private TextView makeSectionTab(Context context, String label, Runnable onClick) {
-        TextView tv = new TextView(context);
-        tv.setText(label);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        tv.setTypeface(AndroidUtilities.bold());
-        tv.setGravity(Gravity.CENTER);
-        tv.setSingleLine(true);
-        tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setOnClickListener(v -> onClick.run());
-        return tv;
-    }
-
-    private void updateSectionTabStyles() {
-        int activeBg = Theme.getColor(Theme.key_featuredStickers_addButton);
-        int idleBg = Theme.getColor(Theme.key_windowBackgroundGray);
-        int idleFg = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-        if (tabBpsc != null) {
-            boolean sel = activeSection == 0;
-            tabBpsc.setTextColor(sel ? Color.WHITE : idleFg);
-            tabBpsc.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), sel ? activeBg : idleBg));
-        }
-        if (tabSst != null) {
-            boolean sel = activeSection == 1;
-            tabSst.setTextColor(sel ? Color.WHITE : idleFg);
-            tabSst.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10), sel ? activeBg : idleBg));
-        }
-    }
-
-    private void switchSection(int section) {
-        if (webView == null) return;
-        activeSection = section;
-        updateSectionTabStyles();
-        if (section == 0) {
-            webView.loadUrl(URL_BPSC);
-        } else {
-            Toast.makeText(getParentActivity(), "Loading All Exam SST bank...", Toast.LENGTH_SHORT).show();
-            webView.loadUrl(URL_SST);
-        }
-    }
-
     private WebResourceResponse serveLocalAsset(Context context, Uri uri) {
         try {
             String rawPath = uri.getPath();
             if (rawPath == null || rawPath.isEmpty() || "/".equals(rawPath)) {
-                rawPath = "/index.html";
+                rawPath = "/all_exam_sst.html";
             }
             String relPath = rawPath.startsWith("/") ? rawPath.substring(1) : rawPath;
             relPath = URLDecoder.decode(relPath, StandardCharsets.UTF_8.name());
@@ -330,7 +229,7 @@ public class QuizGramBpscActivity extends BaseFragment {
             headers.put("Access-Control-Allow-Origin", VIRTUAL_ORIGIN);
             headers.put("Cache-Control", "max-age=86400");
 
-            // Open @ALL_EXAM_SST directly (AAPT2 strips .gz and stores all_exam_sst.html); fallback to .gz if needed
+            // Open unified all_exam_sst.html directly (AAPT2 strips .gz); fallback to .gz if needed
             if ("all_exam_sst.html".equalsIgnoreCase(relPath)) {
                 try {
                     InputStream plain = context.getAssets().open(ASSET_PREFIX + "all_exam_sst.html");
@@ -375,6 +274,35 @@ public class QuizGramBpscActivity extends BaseFragment {
                 || "application/javascript".equals(mime)
                 || "application/json".equals(mime)
                 || "image/svg+xml".equals(mime);
+    }
+
+    private void openAssetPdfWithViewer(Context context, String relAssetPath, String title) {
+        try {
+            String safeRel = relAssetPath.startsWith("/") ? relAssetPath.substring(1) : relAssetPath;
+            String fileName = safeRel.substring(safeRel.lastIndexOf('/') + 1);
+            File cacheDir = new File(context.getCacheDir(), "quizgram_pdfs");
+            if (!cacheDir.exists()) cacheDir.mkdirs();
+            File outFile = new File(cacheDir, fileName);
+            if (!outFile.exists() || outFile.length() == 0L) {
+                InputStream is = context.getAssets().open(ASSET_PREFIX + safeRel);
+                FileOutputStream fos = new FileOutputStream(outFile);
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = is.read(buf)) > 0) fos.write(buf, 0, n);
+                fos.flush();
+                fos.close();
+                is.close();
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                if (getParentActivity() == null) return;
+                Runnable openExt = () -> exportBundledPdfToDownloads(getParentActivity(), ASSET_PREFIX + safeRel, fileName);
+                QuizGramPdfViewer.interceptPdfOpen(getParentActivity(), outFile,
+                        TextUtils.isEmpty(title) ? fileName : title, "application/pdf", openExt);
+            });
+        } catch (Throwable t) {
+            AndroidUtilities.runOnUIThread(() ->
+                    Toast.makeText(context, "PDF error: " + t.getMessage(), Toast.LENGTH_SHORT).show());
+        }
     }
 
     private void triggerShareFromWebView() {
@@ -482,24 +410,11 @@ public class QuizGramBpscActivity extends BaseFragment {
             wrapper.setBackgroundColor(Color.WHITE);
             wrapper.addView(webView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-            // Compact floating pill: switch section + Share + Back
             LinearLayout controls = new LinearLayout(context);
             controls.setOrientation(LinearLayout.HORIZONTAL);
             controls.setGravity(Gravity.CENTER_VERTICAL);
-            controls.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(4), AndroidUtilities.dp(6), AndroidUtilities.dp(4));
+            controls.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(4), AndroidUtilities.dp(4), AndroidUtilities.dp(4));
             controls.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(20), 0xD9102A51));
-
-            TextView switchBtn = new TextView(context);
-            switchBtn.setText(activeSection == 0 ? "SST Bank" : "BPSC 4.0");
-            switchBtn.setTextColor(Color.WHITE);
-            switchBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-            switchBtn.setTypeface(AndroidUtilities.bold());
-            switchBtn.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(5), AndroidUtilities.dp(8), AndroidUtilities.dp(5));
-            switchBtn.setOnClickListener(v -> {
-                switchSection(activeSection == 0 ? 1 : 0);
-                switchBtn.setText(activeSection == 0 ? "SST Bank" : "BPSC 4.0");
-            });
-            controls.addView(switchBtn);
 
             ImageView shareBtn = new ImageView(context);
             shareBtn.setImageResource(R.drawable.msg_share);
@@ -560,11 +475,11 @@ public class QuizGramBpscActivity extends BaseFragment {
 
     private void restoreWebViewToFragment() {
         isFullscreen = false;
-        if (webView != null && webContainer != null && webView.getParent() != webContainer) {
+        if (webView != null && rootContainer != null && webView.getParent() != rootContainer) {
             if (webView.getParent() instanceof ViewGroup) {
                 ((ViewGroup) webView.getParent()).removeView(webView);
             }
-            webContainer.addView(webView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            rootContainer.addView(webView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
     }
 
@@ -572,6 +487,13 @@ public class QuizGramBpscActivity extends BaseFragment {
         @JavascriptInterface
         public void shareQuestion(String text) {
             openTelegramSharePicker(text);
+        }
+
+        @JavascriptInterface
+        public void openBundledPdf(String relAssetPath, String title) {
+            if (getParentActivity() != null) {
+                openAssetPdfWithViewer(getParentActivity(), relAssetPath, title);
+            }
         }
     }
 
@@ -602,20 +524,9 @@ public class QuizGramBpscActivity extends BaseFragment {
         super.onFragmentDestroy();
     }
 
-    private void exportBundledPdfToDownloads(Context context, Uri uri) {
+    private void exportBundledPdfToDownloads(Context context, String fullAssetPath, String fileName) {
         try {
-            String path = uri.getPath();
-            if (path == null) return;
-            String assetPath;
-            if (VIRTUAL_HOST.equalsIgnoreCase(uri.getHost())) {
-                String rel = path.startsWith("/") ? path.substring(1) : path;
-                assetPath = ASSET_PREFIX + URLDecoder.decode(rel, StandardCharsets.UTF_8.name());
-            } else {
-                assetPath = path.replace("/android_asset/", "");
-                if (assetPath.startsWith("/")) assetPath = assetPath.substring(1);
-            }
-            String fileName = assetPath.substring(assetPath.lastIndexOf('/') + 1);
-            InputStream is = context.getAssets().open(assetPath);
+            InputStream is = context.getAssets().open(fullAssetPath);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentResolver resolver = context.getContentResolver();
                 ContentValues values = new ContentValues();

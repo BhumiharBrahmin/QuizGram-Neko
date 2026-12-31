@@ -13855,8 +13855,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }));
         io.add(R.drawable.msg_groups, "Focus Allowed Chats", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showFocusAllowedChatsDialog(DialogsActivity.this, currentAccount, null));
-        io.add(R.drawable.msg_theme, "Themes", () ->
-                tw.nekomimi.nekogram.quizgram.QuizGramConfig.showThemesDialog(DialogsActivity.this, null));
         io.add(R.drawable.msg_edit, "Edit Bottom Tabs", () ->
                 tw.nekomimi.nekogram.quizgram.QuizGramConfig.showBottomTabsEditorDialog(DialogsActivity.this, null));
         io.add(R.drawable.msg_cancel, "Kill Switch (Fresh Close)", () ->
