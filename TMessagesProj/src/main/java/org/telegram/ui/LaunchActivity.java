@@ -8567,7 +8567,31 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             };
         }
         actionBarLayout.setTitleOverlayText(title, titleId, action);
+        if (currentConnectionState == ConnectionsManager.ConnectionStateConnecting
+                || currentConnectionState == ConnectionsManager.ConnectionStateWaitingForNetwork) {
+            AndroidUtilities.cancelRunOnUIThread(qgReconnectWatchdog);
+            AndroidUtilities.runOnUIThread(qgReconnectWatchdog, 4500L);
+        } else {
+            AndroidUtilities.cancelRunOnUIThread(qgReconnectWatchdog);
+        }
     }
+
+    private long qgLastReconnectNudgeMs;
+    private final Runnable qgReconnectWatchdog = () -> {
+        try {
+            int state = ConnectionsManager.getInstance(currentAccount).getConnectionState();
+            if ((state == ConnectionsManager.ConnectionStateConnecting
+                    || state == ConnectionsManager.ConnectionStateWaitingForNetwork)
+                    && ApplicationLoader.isNetworkOnline()) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (now - qgLastReconnectNudgeMs >= 15000L) {
+                    qgLastReconnectNudgeMs = now;
+                    ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    };
 
     public void hideVisibleActionMode() {
         if (visibleActionMode == null) {
