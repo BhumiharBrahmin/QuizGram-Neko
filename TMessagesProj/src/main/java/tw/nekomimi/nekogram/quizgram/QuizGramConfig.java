@@ -46,6 +46,30 @@ public class QuizGramConfig {
     private static final String KEY_CACHE_LIMIT_MB = "cache_limit_mb";
     private static final String KEY_FORCE_120_FPS = "force_120_fps";
     private static final String KEY_TAB_TITLE_PREFIX = "tab_title_";
+    private static final String KEY_HIDE_UNREAD_COUNTS = "hide_unread_counts";
+
+    private static volatile boolean hideUnreadLoaded = false;
+    private static volatile boolean hideUnreadCached = true;
+
+    public static boolean isHideUnreadCounts(Context context) {
+        if (!hideUnreadLoaded) {
+            SharedPreferences prefs = getPrefs(context);
+            if (prefs != null) {
+                hideUnreadCached = prefs.getBoolean(KEY_HIDE_UNREAD_COUNTS, true);
+                hideUnreadLoaded = true;
+            }
+        }
+        return hideUnreadCached;
+    }
+
+    public static void setHideUnreadCounts(Context context, boolean hide) {
+        hideUnreadCached = hide;
+        hideUnreadLoaded = true;
+        SharedPreferences prefs = getPrefs(context);
+        if (prefs != null) {
+            prefs.edit().putBoolean(KEY_HIDE_UNREAD_COUNTS, hide).apply();
+        }
+    }
 
     public static final int DEFAULT_CACHE_LIMIT_MB = 300;
 

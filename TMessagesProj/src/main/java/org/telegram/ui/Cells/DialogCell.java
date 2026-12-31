@@ -1477,11 +1477,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
             timeString = LocaleController.stringForMessageListDate(customDialog.date);
 
-            if (customDialog.unread_count != 0) {
+            if (customDialog.unread_count != 0 && !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHideUnreadCounts(getContext())) {
                 drawCount = true;
                 countString = String.format("%d", customDialog.unread_count);
             } else {
                 drawCount = false;
+                countString = null;
             }
 
             if (customDialog.sent == SENT_STATE_PROGRESS) {
@@ -2210,6 +2211,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                     drawReactionMention = reactionMentionCount > 0;
                     drawPollVotesMention = pollVotesMentionCount > 0;
+                }
+                if (tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHideUnreadCounts(getContext())) {
+                    drawCount = false;
+                    countString = null;
+                    drawMention = false;
+                    mentionString = null;
+                    drawReactionMention = false;
+                    drawPollVotesMention = false;
                 }
 
                 if (message.isOut() && draftMessage == null && showChecks && !(message.messageOwner.action instanceof TLRPC.TL_messageActionHistoryClear)) {

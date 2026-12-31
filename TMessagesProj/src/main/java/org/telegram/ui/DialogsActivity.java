@@ -3169,46 +3169,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         ActionBarMenu menu = actionBar.createMenu();
         menu.setTranslationX(-dp(5));
         if (!onlySelect && searchString == null && folderId == 0 && communityId == 0) {
-            final android.widget.TextView qgTimerPill = new android.widget.TextView(getParentActivity());
-            qgTimerPill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-            qgTimerPill.setTypeface(AndroidUtilities.bold());
-            qgTimerPill.setGravity(Gravity.CENTER);
-            qgTimerPill.setSingleLine(true);
-            qgTimerPill.setPadding(dp(9), dp(4), dp(9), dp(4));
-            final android.widget.TextView qgOnlyPill = new android.widget.TextView(getParentActivity());
-            qgOnlyPill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-            qgOnlyPill.setTypeface(AndroidUtilities.bold());
-            qgOnlyPill.setGravity(Gravity.CENTER);
-            qgOnlyPill.setSingleLine(true);
-            qgOnlyPill.setPadding(dp(9), dp(4), dp(9), dp(4));
-            final boolean[] qgLastOnly = new boolean[]{!tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isSelectedOnlyMode(getParentActivity())};
-            final boolean[] qgLastRunning = new boolean[]{!tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning()};
-            final String[] qgLastPillText = new String[]{""};
             final String[] qgLastTitle = new String[]{""};
-            final Runnable qgUpdateTimerPill = () -> {
-                boolean running = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isTimerRunning();
-                boolean onlyOn = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.isSelectedOnlyMode(getParentActivity());
-                String pillTxt = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getTimerShortLabel();
-                if (!pillTxt.equals(qgLastPillText[0])) {
-                    qgLastPillText[0] = pillTxt;
-                    qgTimerPill.setText(pillTxt);
-                }
-                if (running != qgLastRunning[0]) {
-                    qgLastRunning[0] = running;
-                    int bgColor = running ? 0x2610B981 : Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultIcon), 0.12f);
-                    int fgColor = running ? 0xFF10B981 : getThemedColor(Theme.key_actionBarDefaultIcon);
-                    qgTimerPill.setTextColor(fgColor);
-                    qgTimerPill.setBackground(Theme.createRoundRectDrawable(dp(12), bgColor));
-                }
-                if (onlyOn != qgLastOnly[0]) {
-                    qgLastOnly[0] = onlyOn;
-                    qgOnlyPill.setText("Only");
-                    int bgOnly = onlyOn ? 0x2624A1DE : Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultIcon), 0.12f);
-                    int fgOnly = onlyOn ? 0xFF24A1DE : getThemedColor(Theme.key_actionBarDefaultIcon);
-                    qgOnlyPill.setTextColor(fgOnly);
-                    qgOnlyPill.setBackground(Theme.createRoundRectDrawable(dp(12), bgOnly));
-                }
-                // Show compact Exam + Days & daily Gemini motivation quote — never revert to "QuizGram"
+            final Runnable qgUpdateHeader = () -> {
                 try {
                     if (actionBar != null) {
                         String newTitle = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getHeaderTitle(getParentActivity());
@@ -3221,34 +3183,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 } catch (Throwable ignored) {
                 }
             };
-            qgUpdateTimerPill.run();
-            qgOnlyPill.setOnClickListener(v -> {
-                boolean next = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.toggleSelectedOnlyMode(getParentActivity());
-                int cnt = tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.getFocusAllowedDialogIds(getParentActivity()).size();
-                android.widget.Toast.makeText(getParentActivity(),
-                        next ? ("Selected chats only: " + cnt + " + Saved") : "All chats restored",
-                        android.widget.Toast.LENGTH_SHORT).show();
-                qgUpdateTimerPill.run();
-            });
-            qgOnlyPill.setOnLongClickListener(v -> {
-                tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showFocusAllowedChatsDialog(DialogsActivity.this, currentAccount, qgUpdateTimerPill);
-                return true;
-            });
-            qgTimerPill.setOnClickListener(v -> tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.showPomodoroDialog(DialogsActivity.this, qgUpdateTimerPill));
-            qgTimerPill.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            qgUpdateHeader.run();
+            actionBar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override
                 public void onViewAttachedToWindow(View v) {
-                    tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.addTimerListener(qgUpdateTimerPill);
-                    qgUpdateTimerPill.run();
+                    tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.addTimerListener(qgUpdateHeader);
+                    qgUpdateHeader.run();
                 }
                 @Override
                 public void onViewDetachedFromWindow(View v) {
-                    tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.removeTimerListener(qgUpdateTimerPill);
+                    tw.nekomimi.nekogram.quizgram.QuizGramStudyHub.removeTimerListener(qgUpdateHeader);
                 }
             });
-            menu.addView(qgOnlyPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 28, Gravity.CENTER_VERTICAL, 0, 0, 4, 0));
-            menu.addView(qgTimerPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 28, Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
-
         }
         searchItem = menu.addItem(0, R.drawable.outline_header_search).setIsSearchField(true, false);
         searchItem.setOnClickListener(v -> {

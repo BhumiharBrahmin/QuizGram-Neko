@@ -65,6 +65,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private final int quizGramKillSwitchRow = rowId++;
     private final int quizGramSelectedOnlyRow = rowId++;
     private final int quizGramHomeHeaderRow = rowId++;
+    private final int quizGramHideUnreadRow = rowId++;
     private final int generalRow = rowId++;
     private final int appearanceRow = rowId++;
     private final int chatRow = rowId++;
@@ -200,6 +201,9 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asCheck(quizGramHideDmRow, "Hide Personal Chats", "Keep groups, channels, bots & Saved Messages")
                 .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHidePersonalChats(getParentActivity()))
                 .slug("quizgram_hide_dm"));
+        items.add(UItem.asCheck(quizGramHideUnreadRow, "Hide Unread Counts", "Hide unread badges on folders & chats")
+                .setChecked(tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHideUnreadCounts(getParentActivity()))
+                .slug("quizgram_hide_unread"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("Privacy & Performance"));
@@ -262,6 +266,12 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         } else if (id == quizGramHideDmRow) {
             boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHidePersonalChats(getParentActivity());
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.setHidePersonalChats(getParentActivity(), next);
+            listView.adapter.update(true);
+        } else if (id == quizGramHideUnreadRow) {
+            boolean next = !tw.nekomimi.nekogram.quizgram.QuizGramConfig.isHideUnreadCounts(getParentActivity());
+            tw.nekomimi.nekogram.quizgram.QuizGramConfig.setHideUnreadCounts(getParentActivity(), next);
+            org.telegram.messenger.NotificationCenter.getInstance(currentAccount).postNotificationName(org.telegram.messenger.NotificationCenter.dialogFiltersUpdated);
+            org.telegram.messenger.NotificationCenter.getInstance(currentAccount).postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload);
             listView.adapter.update(true);
         } else if (id == quizGramCacheLimitRow) {
             tw.nekomimi.nekogram.quizgram.QuizGramConfig.showCacheLimitDialog(this, () -> listView.adapter.update(true));
