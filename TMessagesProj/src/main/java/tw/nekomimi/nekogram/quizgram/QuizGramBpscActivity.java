@@ -330,10 +330,15 @@ public class QuizGramBpscActivity extends BaseFragment {
             headers.put("Access-Control-Allow-Origin", VIRTUAL_ORIGIN);
             headers.put("Cache-Control", "max-age=86400");
 
-            // Transparently decompress bundled @ALL_EXAM_SST (BY-LSA).html.gz offline
+            // Open @ALL_EXAM_SST directly (AAPT2 strips .gz and stores all_exam_sst.html); fallback to .gz if needed
             if ("all_exam_sst.html".equalsIgnoreCase(relPath)) {
-                InputStream gzStream = new GZIPInputStream(context.getAssets().open(ASSET_PREFIX + "all_exam_sst.html.gz"), 65536);
-                return new WebResourceResponse("text/html", "UTF-8", 200, "OK", headers, gzStream);
+                try {
+                    InputStream plain = context.getAssets().open(ASSET_PREFIX + "all_exam_sst.html");
+                    return new WebResourceResponse("text/html", "UTF-8", 200, "OK", headers, plain);
+                } catch (Throwable ignored) {
+                    InputStream gzStream = new GZIPInputStream(context.getAssets().open(ASSET_PREFIX + "all_exam_sst.html.gz"), 65536);
+                    return new WebResourceResponse("text/html", "UTF-8", 200, "OK", headers, gzStream);
+                }
             }
 
             InputStream is = context.getAssets().open(ASSET_PREFIX + relPath);
